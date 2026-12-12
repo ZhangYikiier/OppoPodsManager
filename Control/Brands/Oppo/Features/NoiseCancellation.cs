@@ -101,7 +101,27 @@ public sealed class NoiseCancellation : IDisposable
             .Where(item => !groupedParents.Contains(item.Value) && !childModes.Contains(item.Value))
             .GroupBy(item => GetKey(item.Value), StringComparer.Ordinal)
             .Select(group => new NoiseOptionModel(group.Key, group.First().Value, group.First().Key, [])));
-        return options;
+        return SortForDisplay(options);
+    }
+
+    // 官方 JSON 的 noiseReductionMode 顺序不固定（自适应常被排在最后），
+    // 直接沿用会让主模式行顺序随型号漂移。这里按固定视觉顺序归一：
+    // 降噪 → 自适应 → 通透 → 其余档位 → 关闭。
+    private static readonly string[] DisplayOrder =
+        ["NC", "Adaptive", "Smart", "Transparency", "Light", "Medium", "Deep", "Off"];
+
+    private static IReadOnlyList<NoiseOptionModel> SortForDisplay(List<NoiseOptionModel> options)
+    {
+        if (options.Count <= 1)
+            return options;
+
+        return options
+            .OrderBy(option =>
+            {
+                var rank = Array.IndexOf(DisplayOrder, option.Key);
+                return rank < 0 ? DisplayOrder.Length : rank;
+            })
+            .ToArray();
     }
 
     // 将业务降噪模式转换为稳定的界面键。
