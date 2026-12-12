@@ -186,9 +186,16 @@ public sealed class TrayIconController : IDisposable
         var frame = _miniWindow.FrameSize;
         var width = (frame?.Width ?? _miniWindow.Width) * scale;
         var height = (frame?.Height ?? _miniWindow.Height) * scale;
-        _miniWindow.Position = new PixelPoint(
-            (int)Math.Round(screen.WorkingArea.Right - width),
-            (int)Math.Round(screen.WorkingArea.Bottom - height));
+        var area = screen.WorkingArea;
+        // 小窗改为按内容自适应高度后，内容多时可能比屏幕高：上下都夹在工作区内，
+        // 保证标题栏/关闭按钮不被顶出屏幕（之前固定 MaxHeight=440 时不需要这层保护）。
+        var x = Math.Round(area.Right - width);
+        var y = Math.Round(area.Bottom - height);
+        if (y < area.Y)
+            y = area.Y;
+        if (x < area.X)
+            x = area.X;
+        _miniWindow.Position = new PixelPoint((int)x, (int)y);
     }
 
     // 小窗关闭后不保留不可复用的 Window 对象。

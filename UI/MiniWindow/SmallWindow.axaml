@@ -4,7 +4,7 @@
     xmlns:local="using:OppoPodsManager"
     xmlns:l10n="using:OppoPodsManager.Assets.Localization"
    x:Class="OppoPodsManager.UI.MiniWindow.Status.SmallWindow"
-   Title="OPPO Pods" Width="300" SizeToContent="Height" MaxHeight="440"
+   Title="OPPO Pods" Width="300" SizeToContent="Height"
    WindowStartupLocation="Manual"
    CanMinimize="False" CanMaximize="False" CanPin="False" CanFullScreen="False"
    CanResize="False"
@@ -39,7 +39,8 @@
  </Style>
  </suki:SukiWindow.Styles>
 
- <Grid RowDefinitions="Auto,*">
+ <!-- 内容全部铺开：高度随内容自适应，不再用固定 MaxHeight + 滚动条 -->
+ <Grid RowDefinitions="Auto,Auto">
  <Image x:Name="BgImage" Grid.RowSpan="2" Stretch="UniformToFill" IsVisible="False" Opacity="0.82"/>
  <Border x:Name="BgTint" Grid.RowSpan="2" IsVisible="False" Background="#66000000"/>
  <Border x:Name="CustomTitleBar" Grid.Row="0" Height="32" IsVisible="False"
@@ -50,8 +51,7 @@
     HorizontalAlignment="Center" VerticalAlignment="Center" Width="10" Height="10"/>
   </Button>
  </Border>
- <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden">
- <StackPanel x:Name="ContentStack" Margin="14,10,14,14" Spacing="12">
+ <StackPanel Grid.Row="1" x:Name="ContentStack" Margin="14,10,14,14" Spacing="12">
 
   <!-- 电量 -->
   <Border x:Name="BatteryCard" Padding="16,14"
@@ -179,7 +179,6 @@
   </Border>
 
  </StackPanel>
- </ScrollViewer>
  </Grid>
 </suki:SukiWindow>
 

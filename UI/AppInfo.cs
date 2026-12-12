@@ -8,6 +8,6 @@ public static class AppInfo
 {
     public static string VersionLabel { get; set; } = "v?";
 
-    /// <summary>发布页地址：本 fork 的 Releases，界面上「获取更新」直接跳转到该地址（不联网比对版本）。</summary>
-    public const string ReleasesUrl = "https://github.com/ZhangYikiier/OppoPodsManager/releases/latest";
+    /// <summary>获取更新跳转地址：本 fork 的仓库主页，用户可自行在该页查看 Releases 与最新提交（程序不联网比对版本）。</summary>
+    public const string ReleasesUrl = "https://github.com/ZhangYikiier/OppoPodsManager";
 }
