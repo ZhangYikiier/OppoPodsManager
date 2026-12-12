@@ -3,7 +3,7 @@
 [中文](https://github.com/ZhangYikiier/OppoPodsManager/blob/main/README.md) | [English](https://github.com/ZhangYikiier/OppoPodsManager/blob/main/README_EN.md)
 
 > **📦 Upstream archived**: the original repository ([Zhaoyi-ya/OppoPodsManager](https://github.com/Zhaoyi-ya/OppoPodsManager)) is no longer developed or maintained as of 2026-09-30.
-> This repository is a community fork, currently at **v2.0.7**: it fixes **silent startup on auto-start**
+> This repository is a community fork, currently at **v2.0.8**: it fixes **silent startup on auto-start**
 > (broken in v2.0), removes the logging system, trims the Settings tool row, and fixes the mini window's
 > clipped noise-control row. See [Changes in this fork](#changes-in-this-fork) below.
 
@@ -234,6 +234,7 @@ Based on upstream `v2.0` (2026-09-29). Current version: **v2.0.3**.
 | v2.0.5 | Mini window sizes to its content (no scrolling); "Get Update" points at the repository home |
 | v2.0.6 | Toast-duration dropdown drops the "(Default)" suffix and simply reads `5s` |
 | v2.0.7 | Noise-mode order normalized so "Adaptive" sits between "Noise Cancelling" and "Transparency" |
+| v2.0.8 | About page drops the "community fix · silent startup repaired" line |
 
 ### 1. Silent startup fix (v2.0.1 / v2.0.2)
 
