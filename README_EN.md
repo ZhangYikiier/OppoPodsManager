@@ -246,7 +246,9 @@ Behaviour after the fix matches v1.1.x:
 > **Settings → Auto-start** off and on once so the app writes the new `--minimized` value.
 
 4 edits, roughly 30 lines. Device protocols, noise cancelling, EQ, notifications and multi-device
-handling are untouched. Verified to build with `.NET SDK 10.0.302` (0 errors) and exercised on a real Windows host.
+handling are untouched. Builds cleanly with `.NET SDK 10.0.302` (0 errors). The runtime behaviour was traced against the
+Avalonia `ClassicDesktopStyleApplicationLifetime` source (`ShowMainWindow()` only calls `Show()` on
+`desktop.MainWindow`), but the full auto-start flow was not exercised end-to-end on real hardware.
 
 ---
 

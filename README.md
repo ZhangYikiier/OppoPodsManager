@@ -237,7 +237,9 @@ Linux 使用 BlueZ D-Bus（`net10.0` + `Tmds.DBus`）。同一份代码库通过
 > **设置 → 开机自启** 重新关一次再开一次，让程序写入带 `--minimized` 的新值。
 
 改动仅 4 处、约 30 行，未触及设备协议、降噪、音效、通知、多设备等任何其他逻辑。
-已通过 `.NET SDK 10.0.302` 编译（0 错误），并在实际 Windows 环境验证过启动路径。
+已通过 `.NET SDK 10.0.302` 编译（0 错误）。运行时行为依据 Avalonia `ClassicDesktopStyleApplicationLifetime`
+源码逐环核对（其 `ShowMainWindow()` 只对 `desktop.MainWindow` 调用 `Show()`），
+但未在真机上完整跑通开机自启流程。
 
 ---
 
