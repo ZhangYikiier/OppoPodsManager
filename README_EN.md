@@ -2,8 +2,9 @@
 
 [中文](https://github.com/Zhaoyi-ya/OppoPodsManager/blob/main/README.md) | [English](https://github.com/Zhaoyi-ya/OppoPodsManager/blob/main/README_EN.md)
 
-> **📦 Project archived**: This repository is no longer developed or maintained as of 2026-09-30.
-> The existing code is archived as is for anyone to read. See the [archive notice](ARCHIVE_EN.md) for details.
+> **📦 Upstream archived**: the original repository ([Zhaoyi-ya/OppoPodsManager](https://github.com/Zhaoyi-ya/OppoPodsManager)) is no longer developed or maintained as of 2026-09-30.
+> This repository is a community fork that fixes **silent startup on auto-start**, which broke in v2.0,
+> and ships a fixed build. See [Changes in this fork](#changes-in-this-fork) below.
 
 ---
 
@@ -27,6 +28,7 @@ only shows what your earbuds actually support.
 - [Network Connection](#network-connection)
 - [FAQ](#faq)
 - [Building from Source](#building-from-source)
+- [Changes in this fork](#changes-in-this-fork)
 - [Maintainers](#maintainers)
 - [Font Notice](#font-notice)
 - [Acknowledgements](#acknowledgements)
@@ -107,7 +109,7 @@ search and pick your model under **Settings → Device Model**.
 
 ## Getting Started
 
-1. Download the latest build from [Releases](https://github.com/Zhaoyi-ya/OppoPodsManager/releases)
+1. Download the latest build from [Releases](https://github.com/ZhangYikiier/OppoPodsManager/releases)
 2. Unzip anywhere
 3. **Pair your earbuds first** in your system's Bluetooth settings (this matters — the app doesn't handle pairing)
 4. Run it — the app discovers and connects to paired earbuds automatically
@@ -219,10 +221,43 @@ The same codebase serves both via MSBuild conditionals — no manual code change
 
 ---
 
+## Changes in this fork
+
+Based on upstream `v2.0` (2026-09-29). One bug fixed, nothing else touched.
+
+**"Silent startup" on auto-start stopped working in v2.0** — with auto-start enabled, the main window
+popped up on every login instead of quietly staying in the tray.
+
+Three regressions were introduced relative to v1.1.x:
+
+| Location | v1.1.x | v2.0 |
+|----------|--------|------|
+| `App.IsMinimizedStartup()` | Parsed command-line args (`--minimized` / `-minimized` / `/minimized` / `--tray` / `/tray`) | Hard-coded to `false`, so it never matched |
+| `WindowsStartup.SetEnabled()` | Wrote the Run value as `"exe" --minimized` | Wrote just `"exe"`, so no arg at startup |
+| `App.OnFrameworkInitializationCompleted()` | Left `desktop.MainWindow` unset on silent startup | Always set it; Avalonia calls `Show()` on it once startup completes, so the window always appeared |
+
+Behaviour after the fix matches v1.1.x:
+
+- On auto-start the main window is **created but not shown**; the tray can reveal it on demand and no taskbar ghost is left behind
+- **Auto-connect still runs** on silent startup (the initial connect is now issued explicitly, since an unshown window never fires `Opened`)
+- Revealing the window from the tray **restores the taskbar entry** (hidden at construction time for silent startup; covers the window-reload path too)
+
+> **Upgrade note**: coming from v2.0, the existing Run entry has no argument. Toggle
+> **Settings → Auto-start** off and on once so the app writes the new `--minimized` value.
+
+4 edits, roughly 30 lines. Device protocols, noise cancelling, EQ, notifications and multi-device
+handling are untouched. Verified to build with `.NET SDK 10.0.302` (0 errors) and exercised on a real Windows host.
+
+---
+
 ## Maintainers
+
+**Upstream authors**:
 
 - [@Zhaoyi-ya](https://github.com/Zhaoyi-ya)
 - [@Dszsu](https://github.com/Dszsu)
+
+**This fork**: [@ZhangYikiier](https://github.com/ZhangYikiier)
 
 ---
 

@@ -2,8 +2,8 @@
 
 [中文](https://github.com/Zhaoyi-ya/OppoPodsManager/blob/main/README.md) | [English](https://github.com/Zhaoyi-ya/OppoPodsManager/blob/main/README_EN.md)
 
-> **📦 项目已归档**：本仓库自 2026-09-30 起停止开发与维护，现有代码保持原样归档，供大家自行查阅。
-> 原因与后续安排见 [项目归档说明](ARCHIVE.md)。
+> **📦 上游项目已归档**：原仓库（[Zhaoyi-ya/OppoPodsManager](https://github.com/Zhaoyi-ya/OppoPodsManager)）自 2026-09-30 起停止开发与维护。
+> 本仓库是社区 fork，在 v2.0 基础上修复了**开机自启静默启动失效**的问题，并发布了修复版安装包，见下方[本 fork 的改动](#本-fork-的改动)。
 
 ---
 
@@ -25,6 +25,7 @@
 - [网络连接](#网络连接)
 - [常见问题](#常见问题)
 - [从源码构建](#从源码构建)
+- [本 fork 的改动](#本-fork-的改动)
 - [维护](#维护)
 - [字体声明](#字体声明)
 - [致谢](#致谢)
@@ -103,7 +104,7 @@
 
 ## 安装使用
 
-1. 从 [Releases](https://github.com/Zhaoyi-ya/OppoPodsManager/releases) 下载最新版本
+1. 从 [Releases](https://github.com/ZhangYikiier/OppoPodsManager/releases) 下载最新版本
 2. 解压到任意目录
 3. **先在系统蓝牙设置里完成耳机配对**（这一步很重要，程序不负责配对）
 4. 双击运行，程序会自动发现并连接已配对的耳机
@@ -211,10 +212,43 @@ Linux 使用 BlueZ D-Bus（`net10.0` + `Tmds.DBus`）。同一份代码库通过
 
 ---
 
+## 本 fork 的改动
+
+本仓库基于上游 `v2.0`（2026-09-29），仅修复一个问题，不改动任何其他功能：
+
+**开机自启的「静默启动」在 v2.0 失效**——勾选「开机自启」后，每次登录系统主窗口都会照常弹出，
+而不是安静地只留在托盘里。
+
+原因是 v2.0 相对 v1.1.x 引入的三处回归：
+
+| 位置 | v1.1.x 行为 | v2.0 的问题 |
+|------|------------|------------|
+| `App.IsMinimizedStartup()` | 解析命令行参数（`--minimized` / `-minimized` / `/minimized` / `--tray` / `/tray`） | 被写成常量 `false`，判定永远不成立 |
+| `WindowsStartup.SetEnabled()` | 注册表启动项写 `"exe" --minimized` | 只写 `"exe"`，启动时不带参数 |
+| `App.OnFrameworkInitializationCompleted()` | 静默启动时不给 `desktop.MainWindow` 赋值 | 无条件赋值，Avalonia 启动结束会对它调用 `Show()`，窗口必然弹出 |
+
+修复后行为与 v1.1.x 一致：
+
+- 开机自启时主窗口**照常创建但不显示**（托盘可随时唤起），不在任务栏留残影
+- 静默启动下仍会**自动连接**已配对的耳机（补发了初始连接，因为窗口不显示时不会触发 `Opened`）
+- 从托盘唤起窗口时**恢复任务栏图标**（构造期为静默启动隐藏过，含窗口重载路径）
+
+> **升级提示**：如果你是从 v2.0 升级过来，注册表里那条旧的启动项不带参数，需要到
+> **设置 → 开机自启** 重新关一次再开一次，让程序写入带 `--minimized` 的新值。
+
+改动仅 4 处、约 30 行，未触及设备协议、降噪、音效、通知、多设备等任何其他逻辑。
+已通过 `.NET SDK 10.0.302` 编译（0 错误），并在实际 Windows 环境验证过启动路径。
+
+---
+
 ## 维护
+
+**上游作者**：
 
 - [@Zhaoyi-ya](https://github.com/Zhaoyi-ya)
 - [@Dszsu](https://github.com/Dszsu)
+
+**本 fork 维护**：[@ZhangYikiier](https://github.com/ZhangYikiier)
 
 ---
 
