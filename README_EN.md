@@ -3,9 +3,7 @@
 [中文](https://github.com/ZhangYikiier/OppoPodsManager/blob/main/README.md) | [English](https://github.com/ZhangYikiier/OppoPodsManager/blob/main/README_EN.md)
 
 > **📦 Upstream archived**: the original repository ([Zhaoyi-ya/OppoPodsManager](https://github.com/Zhaoyi-ya/OppoPodsManager)) is no longer developed or maintained as of 2026-09-30.
-> This repository is a community fork, currently at **v2.0.7**: it fixes **silent startup on auto-start**
-> (broken in v2.0), removes the logging system, trims the Settings tool row, and fixes the mini window's
-> clipped noise-control row. See [Changes in this fork](#changes-in-this-fork) below.
+> This repository is a community fork, currently at **v2.0.8**. See [Changes in this fork](#changes-in-this-fork) below.
 
 ---
 
@@ -224,7 +222,7 @@ The same codebase serves both via MSBuild conditionals — no manual code change
 
 ## Changes in this fork
 
-Based on upstream `v2.0` (2026-09-29). Current version: **v2.0.3**.
+Based on upstream `v2.0` (2026-09-29).
 
 | Version | Changes |
 |---------|---------|
@@ -234,6 +232,7 @@ Based on upstream `v2.0` (2026-09-29). Current version: **v2.0.3**.
 | v2.0.5 | Mini window sizes to its content (no scrolling); "Get Update" points at the repository home |
 | v2.0.6 | Toast-duration dropdown drops the "(Default)" suffix and simply reads `5s` |
 | v2.0.7 | Noise-mode order normalized so "Adaptive" sits between "Noise Cancelling" and "Transparency" |
+| v2.0.8 | About page drops the "community fix · silent startup repaired" line |
 
 ### 1. Silent startup fix (v2.0.1 / v2.0.2)
 
@@ -317,6 +316,40 @@ top edge (and the close button) cannot be pushed off-screen when the content get
 
 "Get Update" now opens the repository home `https://github.com/ZhangYikiier/OppoPodsManager`
 instead of `/releases/latest`.
+
+### 8. Toast duration loses the "(Default)" suffix (v2.0.6)
+
+In Personalize → Toast settings → Toast duration, the 5-second entry used to read `5s (Default)`,
+inconsistent with the other entries (3s / 4s / 6s / 7s / 8s). All four languages now simply read `5s`.
+
+The entry still means 5 seconds — the index 2 ↔ 5s mapping is unchanged, so existing settings are kept.
+
+### 9. Noise-mode order normalized (v2.0.7)
+
+The main-mode row used to follow the official JSON's `noiseReductionMode` array **as-is**, and that
+array is not consistently ordered — Adaptive (`modeType: 10`) is often placed last. The row therefore
+read "Noise Cancelling / Transparency / Adaptive", and the order differed between models.
+
+`BuildOptions` now normalizes to a fixed visual order before returning:
+
+| Order | Mode | Label |
+|-------|------|-------|
+| 1 | NC | Noise Cancelling |
+| 2 | Adaptive | Adaptive |
+| 3 | Smart | Smart |
+| 4 | Transparency | Transparency |
+| 5–7 | Light / Medium / Deep | Light / Medium / Deep |
+| 8 | Off | Off |
+
+Unlisted keys sort to the end so future modes cannot land in an odd position.
+Only the display order changes; `protocolIndex` and the commands sent to the earbuds are untouched.
+
+### 10. About page trimmed (v2.0.8)
+
+- Removed the "community fix · silent startup repaired" line under the version number
+- "Get Update" now points at the repository home (see section 7)
+
+The About page now reads: title → version → GitHub link → acknowledgements.
 
 ---
 
