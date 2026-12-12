@@ -95,7 +95,7 @@
   "About_ProtocolReverseEngineering": "协议逆向",
   "About_OpenSourceLibraries": "开源框架",
   "About_FontNotice": "本软件界面字体使用 MiSans，版权及授权信息以小米官方说明为准。",
-  "Personal_ToastDurationDefault": "5s（默认）",
+  "Personal_ToastDurationDefault": "5s",
   "Eq_Title": "音效调节",
   "Eq_SoundEffects": "音效",
   "Eq_PresetList": "预设列表",

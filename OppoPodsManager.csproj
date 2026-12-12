@@ -16,7 +16,7 @@
     <OutputType>WinExe</OutputType>
     <AssemblyName>OppoPodsManager</AssemblyName>
     <!-- 本 fork 修复版：2.0.3 = 上游 v2.0 + 静默启动修复 + 界面精简 + 小窗「关闭」独立成行、恢复更新入口。 -->
-    <Version>2.0.5</Version>
+    <Version>2.0.6</Version>
     <ApplicationIcon>Assets\VisualAssets\tuopan.ico</ApplicationIcon>
     <TargetFramework Condition="'$(EnableWindowsBackend)' == 'true'">net10.0-windows10.0.19041.0</TargetFramework>
     <TargetFramework Condition="'$(EnableWindowsBackend)' != 'true'">net10.0</TargetFramework>
