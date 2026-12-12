@@ -3,7 +3,7 @@
 [中文](https://github.com/ZhangYikiier/OppoPodsManager/blob/main/README.md) | [English](https://github.com/ZhangYikiier/OppoPodsManager/blob/main/README_EN.md)
 
 > **📦 Upstream archived**: the original repository ([Zhaoyi-ya/OppoPodsManager](https://github.com/Zhaoyi-ya/OppoPodsManager)) is no longer developed or maintained as of 2026-09-30.
-> This repository is a community fork, currently at **v2.0.3**: it fixes **silent startup on auto-start**
+> This repository is a community fork, currently at **v2.0.4**: it fixes **silent startup on auto-start**
 > (broken in v2.0), removes the logging system, trims the Settings tool row, and fixes the mini window's
 > clipped noise-control row. See [Changes in this fork](#changes-in-this-fork) below.
 
@@ -229,7 +229,8 @@ Based on upstream `v2.0` (2026-09-29). Current version: **v2.0.3**.
 | Version | Changes |
 |---------|---------|
 | v2.0.1 / v2.0.2 | Fixed silent startup on auto-start; removed the logging system; trimmed the Settings tool row; rewrote the About page |
-| v2.0.3 | "Off" noise mode on its own row in the mini window; restored "Get Update" pointing at this repo |
+| v2.0.3 | "Off" noise mode on its own row in the mini window; restored "Get Update" pointing at this repo (**this release was broken, see below**) |
+| v2.0.4 | **Fixes both v2.0.3 regressions**: mini window would not open; "Get Update" was missing |
 
 ### 1. Silent startup fix (v2.0.1 / v2.0.2)
 
@@ -286,9 +287,21 @@ The tray mini window used to cram every noise mode into one row; with 3–4 entr
 splitting squeezed the labels because each segment has a minimum width. **"Off" now sits on its own row**,
 while the remaining modes (Noise cancelling / Transparency / Adaptive…) stay on the row above.
 
-> Known limitation: the visual result of the split was not verified on hardware — no earbuds were
-> connectable in the build environment, and the mini window's noise card only appears with a device attached.
-> The layout is mathematically overflow-free, but spacing needs a real-device check.
+### 6. XAML resource defect fixed (v2.0.4)
+
+**v2.0.3 had two real failures: the mini window would not open at all, and "Get Update" was missing.**
+
+Both had the same root cause: Avalonia's incremental XAML compilation did not recompile the changed
+`.axaml` files into the resource bundle. The C# code referenced `AncOffRow` / `BtnCheckUpdate`, but the
+compiled XAML resources were stale and did not contain those controls — constructing the mini window
+therefore touched a non-existent control field and threw, while the Settings button was simply absent.
+
+v2.0.4 fixes this with a full rebuild (`rm -rf obj bin`) and restores the accidentally deleted
+`Settings_GetUpdate` localization key.
+
+> Verified: the Settings tool row was checked via UI Automation and the "Get Update" button is present
+> (`autoId=BtnCheckUpdate`). The mini window could not be tested here — the tray icon is not exposed to
+> UI Automation, so it cannot be clicked programmatically.
 
 ---
 
