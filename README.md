@@ -3,7 +3,7 @@
 [中文](https://github.com/ZhangYikiier/OppoPodsManager/blob/main/README.md) | [English](https://github.com/ZhangYikiier/OppoPodsManager/blob/main/README_EN.md)
 
 > **📦 上游项目已归档**：原仓库（[Zhaoyi-ya/OppoPodsManager](https://github.com/Zhaoyi-ya/OppoPodsManager)）自 2026-09-30 起停止开发与维护。
-> 本仓库是社区 fork，当前版本 **v2.0.4**：修复了**开机自启静默启动失效**，移除了日志系统，
+> 本仓库是社区 fork，当前版本 **v2.0.5**：修复了**开机自启静默启动失效**，移除了日志系统，
 > 精简了设置页工具入口，并修复了小窗降噪控制显示不全。详见下方[本 fork 的改动](#本-fork-的改动)。
 
 ---
@@ -222,6 +222,7 @@ Linux 使用 BlueZ D-Bus（`net10.0` + `Tmds.DBus`）。同一份代码库通过
 | v2.0.1 / v2.0.2 | 修复开机自启静默启动失效；移除日志系统；精简设置页工具入口；改写关于页 |
 | v2.0.3 | 小窗「关闭」独立成行；恢复「获取更新」并指向本仓库（**该版有缺陷，见下条**） |
 | v2.0.4 | **修复 v2.0.3 的两个回归**：小窗打不开、设置页看不到「获取更新」 |
+| v2.0.5 | 小窗改为按内容自适应高度（不再需要滚动）；「获取更新」指向仓库主页 |
 
 ### 一、修复静默启动失效（v2.0.1 / v2.0.2）
 
@@ -288,6 +289,16 @@ v2.0.4 通过全量重建（`rm -rf obj bin`）修复，并补齐被误删的 `S
 
 > 验证：设置页工具栏已用 UI Automation 实测，确认「获取更新」按钮存在（`autoId=BtnCheckUpdate`）。
 > 小窗未能在此环境实测——托盘图标不暴露给 UI Automation，无法自动点击唤起。
+
+### 七、小窗自适应高度（v2.0.5）
+
+小窗原本固定 `MaxHeight="440"`，内容超过这个高度就得靠滚动才能看全。
+现在去掉了高度上限与 `ScrollViewer`，窗口高度完全随内容增长，所有卡片一次性铺开显示。
+
+配套调整：托盘定位小窗时会夹取坐标（不小于工作区左上角），
+避免内容很高时窗口顶部连同关闭按钮被顶到屏幕外面去。
+
+`获取更新` 的跳转目标也从 `/releases/latest` 改为仓库主页 `https://github.com/ZhangYikiier/OppoPodsManager`。
 
 ---
 

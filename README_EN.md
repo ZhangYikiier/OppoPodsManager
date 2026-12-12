@@ -3,7 +3,7 @@
 [中文](https://github.com/ZhangYikiier/OppoPodsManager/blob/main/README.md) | [English](https://github.com/ZhangYikiier/OppoPodsManager/blob/main/README_EN.md)
 
 > **📦 Upstream archived**: the original repository ([Zhaoyi-ya/OppoPodsManager](https://github.com/Zhaoyi-ya/OppoPodsManager)) is no longer developed or maintained as of 2026-09-30.
-> This repository is a community fork, currently at **v2.0.4**: it fixes **silent startup on auto-start**
+> This repository is a community fork, currently at **v2.0.5**: it fixes **silent startup on auto-start**
 > (broken in v2.0), removes the logging system, trims the Settings tool row, and fixes the mini window's
 > clipped noise-control row. See [Changes in this fork](#changes-in-this-fork) below.
 
@@ -231,6 +231,7 @@ Based on upstream `v2.0` (2026-09-29). Current version: **v2.0.3**.
 | v2.0.1 / v2.0.2 | Fixed silent startup on auto-start; removed the logging system; trimmed the Settings tool row; rewrote the About page |
 | v2.0.3 | "Off" noise mode on its own row in the mini window; restored "Get Update" pointing at this repo (**this release was broken, see below**) |
 | v2.0.4 | **Fixes both v2.0.3 regressions**: mini window would not open; "Get Update" was missing |
+| v2.0.5 | Mini window sizes to its content (no scrolling); "Get Update" points at the repository home |
 
 ### 1. Silent startup fix (v2.0.1 / v2.0.2)
 
@@ -302,6 +303,18 @@ v2.0.4 fixes this with a full rebuild (`rm -rf obj bin`) and restores the accide
 > Verified: the Settings tool row was checked via UI Automation and the "Get Update" button is present
 > (`autoId=BtnCheckUpdate`). The mini window could not be tested here — the tray icon is not exposed to
 > UI Automation, so it cannot be clicked programmatically.
+
+### 7. Mini window auto-sizes (v2.0.5)
+
+The mini window used to be pinned at `MaxHeight="440"`, so anything taller had to be scrolled into view.
+The height cap and the `ScrollViewer` are gone: the window grows with its content and every card is
+visible at once.
+
+Matching change: when positioning the mini window, the tray controller now clamps the coordinates so the
+top edge (and the close button) cannot be pushed off-screen when the content gets tall.
+
+"Get Update" now opens the repository home `https://github.com/ZhangYikiier/OppoPodsManager`
+instead of `/releases/latest`.
 
 ---
 
