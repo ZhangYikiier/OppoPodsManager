@@ -262,6 +262,8 @@ public sealed partial class App : Application
         if (window is null)
             return;
 
+        // 与托盘唤起同一路径：静默启动的窗口构造期隐藏了任务栏图标，重建后必须恢复。
+        window.ShowInTaskbar = true;
         window.Show();
         window.Activate();
         // 不在这里弹 Toast：窗口刚重建时入队会命中 SukiUI 宿主/管理器的时序问题
