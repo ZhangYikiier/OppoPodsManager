@@ -3,8 +3,9 @@
 [中文](https://github.com/ZhangYikiier/OppoPodsManager/blob/main/README.md) | [English](https://github.com/ZhangYikiier/OppoPodsManager/blob/main/README_EN.md)
 
 > **📦 Upstream archived**: the original repository ([Zhaoyi-ya/OppoPodsManager](https://github.com/Zhaoyi-ya/OppoPodsManager)) is no longer developed or maintained as of 2026-09-30.
-> This repository is a community fork that fixes **silent startup on auto-start**, which broke in v2.0,
-> and ships a fixed build. See [Changes in this fork](#changes-in-this-fork) below.
+> This repository is a community fork, currently at **v2.0.3**: it fixes **silent startup on auto-start**
+> (broken in v2.0), removes the logging system, trims the Settings tool row, and fixes the mini window's
+> clipped noise-control row. See [Changes in this fork](#changes-in-this-fork) below.
 
 ---
 
@@ -156,7 +157,7 @@ minimize-to-tray, auto-start, get update, view logs, feedback, about.
 This app **makes no network requests of its own**: there is no version check and no update-server query.
 
 - **No data is uploaded**: it does not collect or upload any device info, earbud data, usage habits, or any personal information.
-- The "Get Update" button in Settings simply opens the GitHub Releases page in your default browser (the request is made by the browser, not by the app); the app never compares versions in the background.
+- The "Get Update" button in Settings simply opens this repository's Releases page in your default browser (the request is made by the browser, not by the app); the app never compares versions in the background.
 - No analytics, tracking, or telemetry code is built in.
 
 The app runs fully offline — every local feature keeps working.
@@ -223,12 +224,17 @@ The same codebase serves both via MSBuild conditionals — no manual code change
 
 ## Changes in this fork
 
-Based on upstream `v2.0` (2026-09-29). One bug fixed, nothing else touched.
+Based on upstream `v2.0` (2026-09-29). Current version: **v2.0.3**.
+
+| Version | Changes |
+|---------|---------|
+| v2.0.1 / v2.0.2 | Fixed silent startup on auto-start; removed the logging system; trimmed the Settings tool row; rewrote the About page |
+| v2.0.3 | "Off" noise mode on its own row in the mini window; restored "Get Update" pointing at this repo |
+
+### 1. Silent startup fix (v2.0.1 / v2.0.2)
 
 **"Silent startup" on auto-start stopped working in v2.0** — with auto-start enabled, the main window
-popped up on every login instead of quietly staying in the tray.
-
-Three regressions were introduced relative to v1.1.x:
+popped up on every login instead of quietly staying in the tray. Three regressions were introduced relative to v1.1.x:
 
 | Location | v1.1.x | v2.0 |
 |----------|--------|------|
@@ -245,10 +251,44 @@ Behaviour after the fix matches v1.1.x:
 > **Upgrade note**: coming from v2.0, the existing Run entry has no argument. Toggle
 > **Settings → Auto-start** off and on once so the app writes the new `--minimized` value.
 
-4 edits, roughly 30 lines. Device protocols, noise cancelling, EQ, notifications and multi-device
-handling are untouched. Builds cleanly with `.NET SDK 10.0.302` (0 errors). The runtime behaviour was traced against the
-Avalonia `ClassicDesktopStyleApplicationLifetime` source (`ShowMainWindow()` only calls `Show()` on
-`desktop.MainWindow`), but the full auto-start flow was not exercised end-to-end on real hardware.
+Device protocols, noise cancelling, EQ, notifications and multi-device handling are untouched.
+Builds cleanly with `.NET SDK 10.0.302` (0 errors), and was verified on a real host:
+
+| Launch mode | Main window handle | Result |
+|---|---|---|
+| Normal | non-zero | Window shown normally |
+| `--minimized` | `0` | No window, process keeps running |
+
+### 2. Logging removed (v2.0.2)
+
+The logging system (`ApplicationLog`) and every log entry point in the UI are **gone**, not just hidden:
+
+- Removed `ApplicationLog`, `FeedbackExportService`, the log page (`LogView`) and the `LogPanel` host
+- Cleaned ~354 log statements across 37 files and 97 unused `catch` variables across 27 files
+
+> Side effect: the app used to crash at startup with `UnauthorizedAccessException` when the log
+> directory was not writable. With logging gone, that failure point no longer exists.
+
+### 3. Settings tool row trimmed (v2.0.2)
+
+"Submit Feedback" and "View Log" were removed. v2.0.3 restored **Get Update**, pointing at this fork's Releases page.
+
+The Settings tool row is now: **Get Update / Restore hidden devices / About**.
+
+### 4. About page rewritten (v2.0.2)
+
+Version suffix "内测版" removed, GitHub link points at this fork, plus a line noting it is a community
+build with the silent-startup fix.
+
+### 5. "Off" on its own row (v2.0.3)
+
+The tray mini window used to cram every noise mode into one row; with 3–4 entries even equal-width
+splitting squeezed the labels because each segment has a minimum width. **"Off" now sits on its own row**,
+while the remaining modes (Noise cancelling / Transparency / Adaptive…) stay on the row above.
+
+> Known limitation: the visual result of the split was not verified on hardware — no earbuds were
+> connectable in the build environment, and the mini window's noise card only appears with a device attached.
+> The layout is mathematically overflow-free, but spacing needs a real-device check.
 
 ---
 
