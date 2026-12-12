@@ -376,6 +376,7 @@ public partial class MainWindow : SukiWindow, IViewHost
     }
 
     // ---- 设置页外壳级能力 ----
+    Task IViewHost.OpenUpdatePageAsync() => OpenUpdatePageAsync();
     void IViewHost.ResyncMultiDeviceList() => SyncNextMultiDeviceList(_frontendState?.Snapshot);
     void IViewHost.SetEqControlsEnabled(bool enabled) => EqView?.SetControlsEnabled(enabled);
     void IViewHost.ApplyEarphoneImage(Image target, EarphoneSlot slot) => ReplaceEarphoneImage(target, slot);

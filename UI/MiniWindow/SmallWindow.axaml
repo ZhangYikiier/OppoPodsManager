@@ -134,6 +134,8 @@
     <TextBlock Text="{l10n:Translate Anc_Title}" FontSize="14"
      HorizontalAlignment="Center" Foreground="{DynamicResource SukiText}"/>
    <Grid x:Name="AncMainRow" ColumnDefinitions="Auto" HorizontalAlignment="Center"/>
+   <!-- 「关闭」单独一行：与降噪/通透/自适应分开，避免主模式过多时挤在同一行被裁切 -->
+   <Grid x:Name="AncOffRow" ColumnDefinitions="Auto" HorizontalAlignment="Center" IsVisible="False"/>
    <Grid x:Name="AncSubRow" ColumnDefinitions="Auto" HorizontalAlignment="Center"/>
    <TextBlock x:Name="AncRealtimeHint" FontSize="13" Opacity="0.5" IsVisible="False"
     HorizontalAlignment="Center" Foreground="{DynamicResource SukiText}"/>

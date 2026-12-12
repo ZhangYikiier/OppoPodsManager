@@ -631,37 +631,63 @@ public partial class SmallWindow : SukiWindow
         _ancSubButtons.Clear();
         _ancSubSignature = "";
         AncSubRow.IsVisible = false;
+        AncOffRow.Children.Clear();
+        AncOffRow.ColumnDefinitions.Clear();
+        AncOffRow.IsVisible = false;
 
-        // 主模式：整体圆角胶囊容器 + 等宽 segment（图标 + 文字），选中态高亮
+        // 「关闭」单独一行，其余主模式（降噪 / 通透 / 自适应…）留在 AncMainRow。
+        // 之前全部挤在一行，3～4 项时即使 Stretch 也会因段按钮最小宽度而挤压文字。
+        var offOption = _ancOptions.FirstOrDefault(option => option.Key == "Off");
+        IReadOnlyList<NoiseOptionModel> rowOptions = offOption is null
+            ? _ancOptions
+            : _ancOptions.Where(option => option.Key != "Off").ToArray();
+
+        if (rowOptions.Count > 0)
+        {
+            AncMainRow.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+            AncMainRow.Children.Add(BuildAncCapsule(rowOptions));
+        }
+
+        if (offOption is not null)
+        {
+            AncOffRow.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+            AncOffRow.Children.Add(BuildAncCapsule([offOption]));
+            AncOffRow.IsVisible = true;
+        }
+
+        foreach (var option in _ancOptions)
+            foreach (var child in option.Children)
+                _ancChildToMain[child.Key] = option.Key;
+    }
+
+    // 构造一行主模式胶囊：整体圆角容器 + 等宽段（图标 + 文字），选中态由 HighlightAnc 高亮。
+    private Border BuildAncCapsule(IReadOnlyList<NoiseOptionModel> options)
+    {
         var capsule = new Border
         {
             CornerRadius = new CornerRadius(9),
             Background = AppPalette.BrushCircleStrokeInactive,
             Padding = new Thickness(2),
-            // 小窗宽度固定 300，主模式 3 项（降噪/通透/关闭）在 Center 下会整体溢出被裁掉右侧，
-            // 改成 Stretch 让胶囊始终收进可视区，段按钮再均分宽度。
+            // 小窗固定 300 宽：用 Stretch 让胶囊收进可视区，段按钮再均分宽度。
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
-        var segmentGrid = new UniformGrid { Columns = Math.Max(1, _ancOptions.Count) };
+        var segmentGrid = new UniformGrid { Columns = Math.Max(1, options.Count) };
         capsule.Child = segmentGrid;
 
-        for (int i = 0; i < _ancOptions.Count; i++)
+        for (int i = 0; i < options.Count; i++)
         {
-            var opt = _ancOptions[i];
-            var corner = _ancOptions.Count == 1
+            var opt = options[i];
+            var corner = options.Count == 1
                 ? new CornerRadius(7)
                 : i == 0 ? new CornerRadius(7, 0, 0, 7)
-                : i == _ancOptions.Count - 1 ? new CornerRadius(0, 7, 7, 0)
+                : i == options.Count - 1 ? new CornerRadius(0, 7, 7, 0)
                 : new CornerRadius(0);
             var (segment, icon, label) = MakeAncSegmentButton(opt, corner, 30, 15, 13);
             segmentGrid.Children.Add(segment);
             _ancMainButtons[opt.Key] = (segment, icon, label);
-            foreach (var child in opt.Children) _ancChildToMain[child.Key] = opt.Key;
         }
 
-        // 用 Star 而不是 Auto：Auto 只按内容撑宽，内容超宽时整列会溢出窗口被裁掉。
-        AncMainRow.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
-        AncMainRow.Children.Add(capsule);
+        return capsule;
     }
 
     // 将后端降噪模式模型转换为原小窗控件使用的层级模型。

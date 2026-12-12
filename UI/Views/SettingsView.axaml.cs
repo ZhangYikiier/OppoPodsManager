@@ -64,6 +64,12 @@ public partial class SettingsView : PageView
         UiSettings.SetBool("AutoStart", on);
     }
     // ====== 工具按钮 ======
+    // 不联网检测版本：直接用默认浏览器打开本 fork 的 GitHub Releases 页面。
+    private async void BtnCheckUpdate_Click(object? s, RoutedEventArgs e)
+    {
+        try { if (Host is not null) await Host.OpenUpdatePageAsync(); }
+        finally { BtnCheckUpdate.IsEnabled = true; }
+    }
     private void About_Click(object? s, RoutedEventArgs e)
         => Host?.RequestNavigate("about");
     private void BtnRestoreHiddenDevices_Click(object? s, RoutedEventArgs e)

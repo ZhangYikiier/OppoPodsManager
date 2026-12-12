@@ -46,6 +46,8 @@ public interface IViewHost
     void RefreshBackground();
 
     // ---- 设置页外壳级能力 ----
+    /// <summary>打开 GitHub Releases 发布页（不联网检测版本，直接跳转由用户自行下载）。</summary>
+    Task OpenUpdatePageAsync();
     /// <summary>请求外壳重建侧栏多设备列表并刷新「恢复隐藏设备」按钮。</summary>
     void ResyncMultiDeviceList();
 
