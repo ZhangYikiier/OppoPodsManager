@@ -3,7 +3,7 @@
 [中文](https://github.com/ZhangYikiier/OppoPodsManager/blob/main/README.md) | [English](https://github.com/ZhangYikiier/OppoPodsManager/blob/main/README_EN.md)
 
 > **📦 上游项目已归档**：原仓库（[Zhaoyi-ya/OppoPodsManager](https://github.com/Zhaoyi-ya/OppoPodsManager)）自 2026-09-30 起停止开发与维护。
-> 本仓库是社区 fork，当前版本 **v2.0.6**：修复了**开机自启静默启动失效**，移除了日志系统，
+> 本仓库是社区 fork，当前版本 **v2.0.7**：修复了**开机自启静默启动失效**，移除了日志系统，
 > 精简了设置页工具入口，并修复了小窗降噪控制显示不全。详见下方[本 fork 的改动](#本-fork-的改动)。
 
 ---
@@ -224,6 +224,7 @@ Linux 使用 BlueZ D-Bus（`net10.0` + `Tmds.DBus`）。同一份代码库通过
 | v2.0.4 | **修复 v2.0.3 的两个回归**：小窗打不开、设置页看不到「获取更新」 |
 | v2.0.5 | 小窗改为按内容自适应高度（不再需要滚动）；「获取更新」指向仓库主页 |
 | v2.0.6 | 弹窗时长下拉框去掉「（默认）」后缀，统一显示 `5s` |
+| v2.0.7 | 降噪主模式顺序归一，「自适应」排到「降噪」与「通透」之间 |
 
 ### 一、修复静默启动失效（v2.0.1 / v2.0.2）
 
