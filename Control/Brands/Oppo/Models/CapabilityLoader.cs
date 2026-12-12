@@ -1,5 +1,4 @@
 ﻿using OppoPodsManager.Control.Core.Transport;
-using OppoPodsManager.Control.Subsystems.Logging;
 using OppoPodsManager.Control.Core.Models;
 
 namespace OppoPodsManager.Control.Brands.Oppo.Models;
@@ -45,9 +44,6 @@ public sealed class CapabilityLoader
 
         var features = IntersectWhitelistFeatures(model.Features, supportedCommands);
         ResolveSpatialProtocol(features, supportedCommands);
-        ApplicationLog.Current?.Debug(
-            "Capability",
-            $"型号能力交集：model={model.DisplayName}，commands={string.Join(',', supportedCommands.OrderBy(command => command).Select(command => $"0x{command:X4}"))}，features={string.Join(',', features.OrderBy(feature => feature))}。");
         return new DeviceCapability(
             model.ProductId,
             model.DisplayName,

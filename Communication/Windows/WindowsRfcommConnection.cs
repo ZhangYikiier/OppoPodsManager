@@ -3,7 +3,6 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Microsoft.Win32;
 using OppoPodsManager.Communication.Abstractions;
-using OppoPodsManager.Control.Subsystems.Logging;
 
 namespace OppoPodsManager.Communication.Windows;
 
@@ -183,14 +182,10 @@ public sealed class WindowsRfcommConnection : IRawConnection
         if (_preferredChannel > 0)
         {
             attempts.Add(("Channel-pref", Guid.Empty, (uint)_preferredChannel, 500_000));
-            ApplicationLog.Current?.Info("Bluetooth",
-                $"RFCOMM 首选通道：address={address:X12}，channel={_preferredChannel}。");
         }
         if (resolvedChannel.HasValue)
         {
             attempts.Add(("Service-UUID(resolved)", Guid.Empty, resolvedChannel.Value, 500_000));
-            ApplicationLog.Current?.Info("Bluetooth",
-                $"RFCOMM SDP 解析：address={address:X12}，serviceId={_serviceId}，解析到通道={resolvedChannel.Value}。");
         }
         attempts.Add(("Service-UUID", _serviceId, 0u, 500_000));
 
@@ -204,9 +199,7 @@ public sealed class WindowsRfcommConnection : IRawConnection
                 continue;
             attempts.Add(($"SDP-chan-{channel}", Guid.Empty, channel, 500_000));
         }
-        if (discovered.Count > 0)
-            ApplicationLog.Current?.Info("Bluetooth",
-                $"RFCOMM SDP 全盘枚举：address={address:X12}，发现通道={string.Join("/", discovered)}。");
+
 
         if (_allowBareChannels)
         {
@@ -215,8 +208,6 @@ public sealed class WindowsRfcommConnection : IRawConnection
             attempts.Add(("Channel-15", Guid.Empty, 15u, 500_000));
         }
 
-        ApplicationLog.Current?.Debug("Bluetooth",
-            $"RFCOMM 连接策略：address={address:X12}，目标 serviceId={_serviceId}，端口={(resolvedChannel.HasValue ? resolvedChannel.Value + "/" : "")}0{(_allowBareChannels ? "/1/15" : "")}，SDP 枚举={discovered.Count}。");
 
         var lastWsa = 0;
         foreach (var (label, serviceId, port, timeout) in attempts)
@@ -226,13 +217,9 @@ public sealed class WindowsRfcommConnection : IRawConnection
             if (socket != IntPtr.Zero)
             {
                 var uuidText = serviceId == Guid.Empty ? "空(裸通道)" : serviceId.ToString();
-                ApplicationLog.Current?.Info("Bluetooth",
-                    $"RFCOMM 连接成功：[{label}]，serviceId={uuidText}，port={port}。");
                 return socket;
             }
             lastWsa = wsaError;
-            ApplicationLog.Current?.Debug("Bluetooth",
-                $"RFCOMM 连接尝试失败：[{label}] serviceId={(serviceId == Guid.Empty ? "空" : serviceId.ToString())} port={port} WSA={wsaError}。");
         }
 
         var bareSuffix = _allowBareChannels ? "及裸通道 1/15" : "（已禁用裸通道兜底，仅尝试端口 0）";
@@ -254,8 +241,6 @@ public sealed class WindowsRfcommConnection : IRawConnection
                 $@"SYSTEM\CurrentControlSet\Services\BTHPORT\Parameters\Services\{address:X12}");
             if (key is null)
             {
-                ApplicationLog.Current?.Info("Bluetooth",
-                    $"RFCOMM 诊断：地址 {address:X12} 在 BTHPORT 服务缓存中无记录（设备未配对，或经典 SDP 未缓存）。");
                 return;
             }
             var names = key.GetSubKeyNames();
@@ -272,12 +257,8 @@ public sealed class WindowsRfcommConnection : IRawConnection
                 };
                 return ok ? $"{shortName}{(known.Length > 0 ? $"({known})" : "")}" : n;
             });
-            ApplicationLog.Current?.Info("Bluetooth",
-                $"RFCOMM 诊断：地址 {address:X12} 缓存的经典服务数={names.Length}：{string.Join("，", friendly)}");
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Debug("Bluetooth", $"RFCOMM 诊断：读取服务缓存失败：{exception.Message}");
+        catch (Exception) {
         }
     }
 
@@ -335,8 +316,6 @@ public sealed class WindowsRfcommConnection : IRawConnection
             if (WSALookupServiceBegin(qsPtr, lookupFlags, out hLookup) != 0)
             {
                 var beginError = WSAGetLastError();
-                ApplicationLog.Current?.Debug("Bluetooth",
-                    $"SDP 查询启动失败：address={address:X12}，serviceId={effectiveServiceId}，WSA={beginError}（{BluetoothConnectException.DescribeWsa(beginError)}）。");
                 return channels; // SDP 查询失败时返回空列表，由上层通道扫描兜底（不能返回 null，Cast 会抛 ArgumentNullException）
             }
 
@@ -358,8 +337,6 @@ public sealed class WindowsRfcommConnection : IRawConnection
                         buf = Marshal.AllocHGlobal(bufSize);
                         continue;
                     }
-                    ApplicationLog.Current?.Debug("Bluetooth",
-                        $"SDP 查询中断：address={address:X12}，serviceId={effectiveServiceId}，WSA={err}。");
                     break;
                 }
 
@@ -377,9 +354,7 @@ public sealed class WindowsRfcommConnection : IRawConnection
                 }
             }
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Debug("Bluetooth", $"SDP 通道查询异常（serviceId={serviceId}）：{exception.Message}");
+        catch (Exception) {
         }
         finally
         {

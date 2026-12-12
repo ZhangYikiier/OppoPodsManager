@@ -1,6 +1,5 @@
 ﻿using OppoPodsManager.Control.Brands.Oppo.Models;
 using OppoPodsManager.Control.Core.Models;
-using OppoPodsManager.Control.Subsystems.Logging;
 
 namespace OppoPodsManager.Control.Brands.Oppo.Features;
 
@@ -18,10 +17,8 @@ public sealed class Equalizer
 
     public void ApplyCurrentPreset(ReadOnlySpan<byte> payload)
     {
-        ApplicationLog.Current?.Debug("Equalizer.Protocol", $"解析当前 EQ：bytes={payload.Length}。");
         if (payload.Length == 0)
         {
-            ApplicationLog.Current?.Error("Equalizer.Protocol", "当前 EQ 响应为空。");
             return;
         }
 
@@ -33,7 +30,6 @@ public sealed class Equalizer
         var presetName = presetId < _capability.EqualizerPresets.Count
             ? _capability.EqualizerPresets[presetId]
             : null;
-        ApplicationLog.Current?.Info("Equalizer.Protocol", $"当前 EQ 解析完成：id={presetId}，name={presetName ?? "unknown"}。");
         _state.SetEqualizer(new EqualizerSnapshot(presetId, presetName));
     }
 }

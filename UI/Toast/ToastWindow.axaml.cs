@@ -9,7 +9,6 @@ using OppoPodsManager.Assets.Localization;
 using NextSettingsManager = OppoPodsManager.Assets.UserSettings.SettingsManager;
 using OppoPodsManager.Control.Brands.Oppo.Models;
 using OppoPodsManager.Control.Core.Models;
-using OppoPodsManager.Control.Subsystems.Logging;
 using SukiUI;
 using AvaloniaControl = Avalonia.Controls.Control;
 
@@ -51,7 +50,6 @@ public partial class ToastWindow : Window
     private static async Task ShowSnapshotCoreAsync(BusinessSnapshot? snapshot, string deviceName,
         ToastType type, int durationMs, NextSettingsManager? settings)
     {
-        ApplicationLog.Current?.Debug("Toast", $"显示 Next 快照 Toast：type={type}，device={deviceName}，revision={snapshot?.Revision.ToString() ?? ""}。");
         var toast = new ToastWindow();
         if (type == ToastType.Disconnected)
         {

@@ -3,7 +3,6 @@ using OppoPodsManager.Control.Brands.Oppo.Managers;
 using OppoPodsManager.Control.Core.Transport;
 using OppoPodsManager.Control.Brands.Oppo.Models;
 using OppoPodsManager.Control.Core.Models;
-using OppoPodsManager.Control.Subsystems.Logging;
 using OppoPodsManager.Control.Abstractions;
 using OppoPodsManager.Assets.Oplus;
 using System.Collections.Generic;
@@ -131,7 +130,6 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
     // 由窗口可见性决定是否执行交互功能的补偿轮询。
     public void SetInteractivePolling(bool enabled)
     {
-        ApplicationLog.Current?.Info("Polling", $"设备管理器设置交互轮询：enabled={enabled}。");
         InteractivePolling = enabled;
     }
     public Task<bool> SetWearDetectionAsync(bool enabled, CancellationToken cancellationToken)
@@ -161,7 +159,6 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
     }
     public async Task<bool> SetEqualizerAsync(byte presetId, CancellationToken cancellationToken)
     {
-        ApplicationLog.Current?.Info("Equalizer.Protocol", $"发送内置 EQ：id={presetId}。");
         if (!CanUseCommand(CommandId.SetEqualizer, CommandId.CurrentEqualizer))
             return false;
         var link = RequireLink();
@@ -171,7 +168,6 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
         if (response is not null)
             _equalizerProfile.ApplyCurrentPreset(response.Payload.Span);
         var success = State.Snapshot().Equalizer.PresetId == presetId;
-        ApplicationLog.Current?.Info("Equalizer.Protocol", $"内置 EQ 完成：id={presetId}，success={success}。");
         return success;
     }
     // 根据业务名称解析内置或设备端 EQ，并统一执行设备切换。
@@ -184,17 +180,14 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
             .FirstOrDefault(value => string.Equals(value.name, presetName, StringComparison.Ordinal));
         if (builtinIndex.name is not null)
         {
-            ApplicationLog.Current?.Debug("Equalizer.Protocol", $"按名称切换内置 EQ：name={presetName}，id={builtinIndex.index}。");
             return SetEqualizerAsync((byte)builtinIndex.index, cancellationToken);
         }
         var deviceEntry = State.Snapshot().EqualizerEntries
             .FirstOrDefault(entry => string.Equals(entry.Name, presetName, StringComparison.Ordinal));
         if (deviceEntry is not { Id: > 0 })
         {
-            ApplicationLog.Current?.Error("Equalizer.Protocol", $"按名称切换 EQ 失败：未找到条目，name={presetName}。");
             return Task.FromResult(false);
         }
-        ApplicationLog.Current?.Debug("Equalizer.Protocol", $"按名称切换设备 EQ：name={presetName}，id={deviceEntry.Id}。");
         return SetEqualizerAsync(deviceEntry.Id, cancellationToken);
     }
     public async Task<bool> SetSpatialAudioAsync(SpatialAudioMode mode, CancellationToken cancellationToken)
@@ -223,10 +216,8 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
         => SetSpatialAudioAsync(SpatialAudio.ParseMode(modeKey), cancellationToken);
     public async Task<bool> SetNoiseCancellationAsync(NoiseMode mode, CancellationToken cancellationToken)
     {
-        ApplicationLog.Current?.Info("Noise.Protocol", $"请求设置降噪：mode={mode}。");
         if (!CanUseCommand(CommandId.SetNoiseCancellation, CommandId.NoiseCancellation))
         {
-            ApplicationLog.Current?.Error("Noise.Protocol", $"设置降噪被拒绝：能力不支持，mode={mode}。");
             return false;
         }
         var protocolIndex = Capability.NoiseModes
@@ -235,11 +226,9 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
             .FirstOrDefault();
         if (protocolIndex is null)
         {
-            ApplicationLog.Current?.Error("Noise.Protocol", $"设置降噪被拒绝：没有找到协议索引，mode={mode}。");
             return false;
         }
         var success = await SetNoiseCancellationProtocolAsync(protocolIndex.Value, cancellationToken);
-        ApplicationLog.Current?.Info("Noise.Protocol", $"设置降噪完成：mode={mode}，protocolIndex={protocolIndex.Value}，success={success}。");
         return success;
     }
     // 根据界面模式键解析型号分组中的真实协议索引，再执行降噪切换。
@@ -247,7 +236,6 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
     {
         if (!NoiseCancellation.TryParseKey(modeKey, out var mode))
         {
-            ApplicationLog.Current?.Error("Noise.Protocol", $"模式键无法解析：key={modeKey}。");
             return Task.FromResult(false);
         }
         foreach (var group in Capability.NoiseGroups)
@@ -260,40 +248,33 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
                 // 与 main 将 NC 父项视为 Sendable=false（仅子模式可下发）对齐。
                 if (group.Children.Count <= 1 && group.ParentProtocolIndex != 0)
                 {
-                    ApplicationLog.Current?.Debug("Noise.Protocol", $"按模式键切换父模式：key={modeKey}，protocolIndex={group.ParentProtocolIndex}。");
                     return SetNoiseCancellationProtocolAsync(group.ParentProtocolIndex, cancellationToken);
                 }
                 var firstChild = group.Children.FirstOrDefault();
                 if (firstChild is not null)
                 {
-                    ApplicationLog.Current?.Debug("Noise.Protocol", $"按模式键切换首子模式（父容器不可直接下发）：key={modeKey}，protocolIndex={firstChild.ProtocolIndex}。");
                     return SetNoiseCancellationProtocolAsync(firstChild.ProtocolIndex, cancellationToken);
                 }
             }
             var child = group.Children.FirstOrDefault(option => option.Mode == mode);
             if (child is not null)
             {
-                ApplicationLog.Current?.Debug("Noise.Protocol", $"按模式键切换子模式：key={modeKey}，protocolIndex={child.ProtocolIndex}。");
                 return SetNoiseCancellationProtocolAsync(child.ProtocolIndex, cancellationToken);
             }
         }
         var direct = Capability.NoiseModes.FirstOrDefault(entry => entry.Value == mode);
         if (direct.Key != 0 || direct.Value == NoiseMode.Off)
         {
-            ApplicationLog.Current?.Debug("Noise.Protocol", $"按模式键切换叶子模式：key={modeKey}，protocolIndex={direct.Key}。");
             return SetNoiseCancellationProtocolAsync(direct.Key, cancellationToken);
         }
-        ApplicationLog.Current?.Error("Noise.Protocol", $"型号能力中未找到降噪模式：key={modeKey}，mode={mode}。");
         return Task.FromResult(false);
     }
     public async Task<bool> SetNoiseCancellationProtocolAsync(byte protocolIndex, CancellationToken cancellationToken)
     {
         if (!CanUseCommand(CommandId.SetNoiseCancellation, CommandId.NoiseCancellation))
         {
-            ApplicationLog.Current?.Error("Noise.Protocol", $"设置降噪协议被拒绝：能力不支持，protocolIndex={protocolIndex}。");
             return false;
         }
-        ApplicationLog.Current?.Info("Feature", $"发送降噪协议模式：protocolIndex={protocolIndex}。");
         var link = RequireLink();
         await link.SendAsync(CommandId.SetNoiseCancellation, BuildNoisePayload(protocolIndex), cancellationToken);
         await Task.Delay(TimeSpan.FromMilliseconds(150), cancellationToken);
@@ -305,20 +286,16 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
             cancellationToken);
         if (response is null)
         {
-            ApplicationLog.Current?.Error("Noise.Protocol", $"设置降噪协议失败：状态回读为空，protocolIndex={protocolIndex}。");
             return false;
         }
         _noiseCancellation?.Apply(response.Payload.Span);
         var success = State.Snapshot().Noise.Mode != NoiseMode.Unknown;
-        ApplicationLog.Current?.Info("Noise.Protocol", $"设置降噪协议完成：protocolIndex={protocolIndex}，success={success}。");
         return success;
     }
     public async Task<bool> SetFindDeviceAsync(bool enabled, CancellationToken cancellationToken)
     {
-        ApplicationLog.Current?.Info("FindDevice.Protocol", $"发送查找耳机：enabled={enabled}。");
         if (!FindDevice.IsSupported(Capability))
         {
-            ApplicationLog.Current?.Error("FindDevice.Protocol", "查找耳机被拒绝：当前型号不支持。");
             return false;
         }
         var success = await WriteAsync(
@@ -327,7 +304,6 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
             FindDevice.SetResponse,
             FindDevice.BuildPayload(enabled),
             cancellationToken);
-        ApplicationLog.Current?.Info("FindDevice.Protocol", $"查找耳机完成：enabled={enabled}，success={success}。");
         return success;
     }
     public async Task<bool> RefreshMultiDeviceAsync(CancellationToken cancellationToken)
@@ -356,7 +332,6 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
     }
     public async Task<bool> RefreshCustomEqualizersAsync(CancellationToken cancellationToken)
     {
-        ApplicationLog.Current?.Debug("Equalizer.Protocol", "请求刷新自定义 EQ 列表。");
         if (!CanUseCommand(CommandId.EqualizerEntries))
             return false;
         await _customEqualizerOperationGate.WaitAsync(cancellationToken);
@@ -369,7 +344,6 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
                 new byte[] { 1, 5 },
                 cancellationToken);
             var success = response is not null && _equalizerProfile.ApplyCustomEqualizerEntries(response.Payload.Span);
-            ApplicationLog.Current?.Debug("Equalizer.Protocol", $"刷新自定义 EQ 列表完成：success={success}。");
             return success;
         }
         finally
@@ -395,7 +369,6 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
         EqualizerEntrySnapshot entry,
         CancellationToken cancellationToken)
     {
-        ApplicationLog.Current?.Info("Equalizer.Protocol", $"写入自定义 EQ：action={action}，id={entry.Id}，name={entry.Name}。");
         if (!CanUseCommand(CommandId.SetEqualizerEntry, CommandId.EqualizerEntries)
             || !HasWhitelistedCustomEqFrequencies(entry)
             || !_equalizerProfile.TryEncodeCustomEqualizerEntry(action, entry, out var payload))
@@ -424,13 +397,10 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
                     .FirstOrDefault(value => string.Equals(value.Name, entry.Name, StringComparison.Ordinal));
                 if (savedEntry is not { Id: > 0 })
                 {
-                    ApplicationLog.Current?.Error("Equalizer.Protocol", $"保存后未找到设备 EQ 条目：name={entry.Name}。");
                     return false;
                 }
-                ApplicationLog.Current?.Info("Equalizer.Protocol", $"保存后激活 EQ：name={savedEntry.Name}，id={savedEntry.Id}。");
                 success = await SetEqualizerAsync(savedEntry.Id, cancellationToken);
             }
-            ApplicationLog.Current?.Info("Equalizer.Protocol", $"写入自定义 EQ 完成：action={action}，id={entry.Id}，success={success}。");
             return success;
         }
         finally
@@ -677,7 +647,6 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
     // 多设备通知只表示列表已变化，需回读完整列表和优先级。
     private void OnNotificationReceived(object? sender, NotificationReceived notification)
     {
-        ApplicationLog.Current?.Debug("MultiDevice", $"处理设备通知：event={notification.EventId}，bytes={notification.Data.Length}。");
         if (notification.EventId != Notifier.MultiDeviceEvent || Link is null)
             return;
         var sessionVersion = Volatile.Read(ref _sessionVersion);
@@ -686,9 +655,6 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
     // 官方 0x0504 先更新当前预设，再回读 0x8122 获取完整 EQ 条目和选中状态。
     private void OnEqualizerChanged(object? sender, EqualizerChangedReceived notification)
     {
-        ApplicationLog.Current?.Info(
-            "Equalizer.Protocol",
-            $"处理 EQ 变化通知：bytes={notification.Payload.Length}。");
         if (Link is null)
             return;
         _equalizerProfile.ApplyCurrentPreset(notification.Payload.Span);
@@ -701,12 +667,9 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
         {
             if (sessionVersion != Volatile.Read(ref _sessionVersion) || Link is null)
                 return;
-            ApplicationLog.Current?.Debug("Equalizer.Protocol", "EQ 变化通知触发 0x8122 全量回读。");
             await RefreshCustomEqualizersAsync(CancellationToken.None);
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Equalizer.Protocol", "EQ 变化通知回读失败。", exception);
+        catch (Exception) {
         }
     }
     private async Task RefreshMultiDeviceFromNotificationAsync(long sessionVersion)
@@ -715,14 +678,11 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
         {
             if (sessionVersion == Volatile.Read(ref _sessionVersion))
             {
-                ApplicationLog.Current?.Debug("MultiDevice", "通知触发多设备列表回读。");
                 await RefreshMultiDeviceAsync(CancellationToken.None);
                 await RefreshMultiDevicePriorityAsync(CancellationToken.None);
             }
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("MultiDevice", "通知触发的多设备回读失败。", exception);
+        catch (Exception) {
         }
     }
     // 在会话建立后主动读取各项状态，避免等待第一条通知。
@@ -736,15 +696,12 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
         FeatureSwitches featureSwitches,
         CancellationToken cancellationToken)
     {
-        ApplicationLog.Current?.Info("Session", "开始读取设备初始状态。");
         var batteryResponse = await TryRequestAsync(link, CommandId.Battery, CommandId.BatteryResponse, Array.Empty<byte>(), cancellationToken);
-        ApplicationLog.Current?.Debug("Session", $"初始电量查询：success={batteryResponse is not null}。");
         if (batteryResponse is not null)
             battery.Apply(batteryResponse.Payload.Span);
         if (Capability.SupportsCommand(CommandId.WearStatus))
         {
             var response = await TryRequestAsync(link, CommandId.WearStatus, CommandId.WearStatusResponse, Array.Empty<byte>(), cancellationToken);
-            ApplicationLog.Current?.Debug("Session", $"初始佩戴状态查询：success={response is not null}。");
             if (response is not null)
                 wearStatus.Apply(response.Payload.Span);
         }
@@ -752,28 +709,24 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
         if (Capability.SupportsCommand(CommandId.FirmwareVersion))
         {
             var response = await TryRequestAsync(link, CommandId.FirmwareVersion, CommandId.FirmwareVersionResponse, Array.Empty<byte>(), cancellationToken);
-            ApplicationLog.Current?.Debug("Session", $"初始固件查询：success={response is not null}。");
             if (response is not null)
                 deviceInfo.ApplyFirmware(response.Payload.Span);
         }
         if (Capability.SupportsCommand(CommandId.Codec))
         {
             var response = await TryRequestAsync(link, CommandId.Codec, CommandId.CodecResponse, Array.Empty<byte>(), cancellationToken);
-            ApplicationLog.Current?.Debug("Session", $"初始编解码器查询：success={response is not null}。");
             if (response is not null)
                 deviceInfo.ApplyCodec(response.Payload.Span);
         }
         if (Capability.SupportsCommand(CommandId.NoiseCancellation))
         {
             var response = await TryRequestAsync(link, CommandId.NoiseCancellation, CommandId.NoiseCancellationResponse, new byte[] { 0x01, 0x01 }, cancellationToken);
-            ApplicationLog.Current?.Debug("Session", $"初始降噪查询：success={response is not null}。");
             if (response is not null)
                 noiseCancellation.Apply(response.Payload.Span);
         }
         if (Capability.SupportsCommand(CommandId.CurrentEqualizer))
         {
             var response = await TryRequestAsync(link, CommandId.CurrentEqualizer, CommandId.CurrentEqualizerResponse, Array.Empty<byte>(), cancellationToken);
-            ApplicationLog.Current?.Debug("Session", $"初始 EQ 查询：success={response is not null}。");
             if (response is not null)
                 equalizer.ApplyCurrentPreset(response.Payload.Span);
         }
@@ -789,15 +742,11 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
             if (response is not null && BassEngine.TryParse(response.Payload.Span, out var bassState))
             {
                 _bassEngineState = bassState;
-                ApplicationLog.Current?.Debug(
-                    "BassEngine.Protocol",
-                    $"初始低音引擎状态：min={bassState.Minimum}，max={bassState.Maximum}，current={bassState.Current}。");
             }
         }
         if (Capability.SupportsCommand(CommandId.SpatialAudio))
         {
             var response = await TryRequestAsync(link, CommandId.SpatialAudio, CommandId.SpatialAudioResponse, Array.Empty<byte>(), cancellationToken);
-            ApplicationLog.Current?.Debug("Session", $"初始空间音频查询：success={response is not null}。");
             if (response is not null)
                 spatialAudio.Apply(response.Payload.Span);
         }
@@ -809,7 +758,6 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
                 CommandId.FeatureStatesResponse,
                 FeatureSwitches.BuildQuery(_baseCapability),
                 cancellationToken);
-            ApplicationLog.Current?.Debug("Session", $"初始功能状态查询：success={response is not null}。");
             if (response is not null)
             {
                 featureSwitches.Apply(response.Payload.Span);
@@ -825,7 +773,6 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
         // 后，连接不再被拖慢；探测结果仍在 DEBUG 日志中产出。仅 Debug 构建生效。
         _ = RunFeatureProbeAsync(link, cancellationToken);
 #endif
-        ApplicationLog.Current?.Info("Session", "设备初始状态读取完成。");
     }
 #if DEBUG
     // 后台探测未命名 GET 命令，与 RefreshInitialStateAsync 解耦，确保连接不上报延迟。
@@ -850,25 +797,19 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
                 if (c >= 0x0100 && c <= 0x01FF && !knownGet.Contains(c))
                     candidates.Add(c);
             }
-            ApplicationLog.Current?.Info("Probe", $"开始后台探测未命名 GET 命令：count={candidates.Count}。");
             foreach (var cmd in candidates)
             {
                 var respCmd = (ushort)(cmd | 0x8000);
                 var resp = await TryRequestAsync(link, cmd, respCmd, Array.Empty<byte>(), cancellationToken, TimeSpan.FromMilliseconds(800));
                 if (resp is null)
                 {
-                    ApplicationLog.Current?.Debug("Probe", $"  0x{cmd:X4} -> 无响应/超时。");
                     continue;
                 }
                 var bytes = resp.Payload.ToArray();
                 var hex = Convert.ToHexString(bytes);
-                ApplicationLog.Current?.Debug("Probe", $"  0x{cmd:X4} -> len={bytes.Length}, payload={hex}");
             }
-            ApplicationLog.Current?.Info("Probe", "未命名 GET 命令探测完成。");
         }
-        catch (Exception probeEx)
-        {
-            ApplicationLog.Current?.Error("Probe", $"探测过程异常（已忽略）：{probeEx.Message}");
+        catch (Exception) {
         }
     }
 #endif
@@ -883,15 +824,10 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            ApplicationLog.Current?.Error("Notifier", "通知初始化超时，继续使用轮询兜底。");
         }
-        catch (InvalidOperationException exception)
-        {
-            ApplicationLog.Current?.Error("Notifier", "通知初始化不受支持，继续使用轮询兜底。", exception);
+        catch (InvalidOperationException) {
         }
-        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
-        {
-            ApplicationLog.Current?.Error("Notifier", "通知初始化失败，继续使用轮询兜底。", exception);
+        catch (Exception) when (!cancellationToken.IsCancellationRequested) {
         }
     }
     // 初始化各类别回读时间并启动两秒节拍器。
@@ -904,7 +840,6 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
         IEqualizerProfile equalizer,
         SpatialAudio spatialAudio)
     {
-        ApplicationLog.Current?.Info("Polling", $"启动轻量轮询：interactive={InteractivePolling}，interval=2s。");
         var now = DateTimeOffset.UtcNow;
         _lastBatteryRefreshUtc = now;
         _lastWearRefreshUtc = now;
@@ -933,7 +868,6 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
         var task = Interlocked.Exchange(ref _pollTask, null);
         if (cancellation is null)
             return;
-        ApplicationLog.Current?.Info("Polling", "停止轻量轮询。");
         cancellation.Cancel();
         try
         {
@@ -960,11 +894,9 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
         CancellationToken cancellationToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
-        ApplicationLog.Current?.Debug("Polling", $"轮询循环开始：interactive={InteractivePolling}。");
         while (await timer.WaitForNextTickAsync(cancellationToken))
         {
             var now = DateTimeOffset.UtcNow;
-            ApplicationLog.Current?.Debug("Polling", $"轮询 tick：interactive={InteractivePolling}。");
             await RefreshBatteryFallbackAsync(link, notifier, battery, now, cancellationToken);
             if (!InteractivePolling)
                 continue;
@@ -1021,7 +953,6 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
     {
         if (!ShouldRefresh(notifier, Notifier.BatteryEvent, TimeSpan.FromSeconds(10), _lastBatteryRefreshUtc, now))
             return;
-        ApplicationLog.Current?.Debug("Polling", "执行电量兜底回读。");
         _lastBatteryRefreshUtc = now;
         var response = await TryRequestAsync(link, CommandId.Battery, CommandId.BatteryResponse, Array.Empty<byte>(), cancellationToken);
         if (response is not null)
@@ -1041,7 +972,6 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
         if (Capability.SupportsCommand(CommandId.WearStatus)
             && ShouldRefresh(notifier, Notifier.WearEvent, TimeSpan.FromSeconds(15), _lastWearRefreshUtc, now))
         {
-            ApplicationLog.Current?.Debug("Polling", "执行佩戴状态兜底回读。");
             _lastWearRefreshUtc = now;
             var response = await TryRequestAsync(link, CommandId.WearStatus, CommandId.WearStatusResponse, Array.Empty<byte>(), cancellationToken);
             if (response is not null)
@@ -1050,7 +980,6 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
         if (Capability.SupportsCommand(CommandId.NoiseCancellation)
             && ShouldRefresh(notifier, Notifier.NoiseCancellationEvent, TimeSpan.FromSeconds(8), _lastNoiseRefreshUtc, now))
         {
-            ApplicationLog.Current?.Debug("Polling", "执行降噪状态兜底回读。");
             _lastNoiseRefreshUtc = now;
             var response = await TryRequestAsync(link, CommandId.NoiseCancellation, CommandId.NoiseCancellationResponse, new byte[] { 0x01, 0x01 }, cancellationToken);
             if (response is not null)
@@ -1059,7 +988,6 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
         if (Capability.SupportsCommand(CommandId.CurrentEqualizer)
             && now - _lastEqualizerRefreshUtc >= TimeSpan.FromMinutes(2))
         {
-            ApplicationLog.Current?.Debug("Polling", "执行 EQ 状态兜底回读。");
             _lastEqualizerRefreshUtc = now;
             var response = await TryRequestAsync(link, CommandId.CurrentEqualizer, CommandId.CurrentEqualizerResponse, Array.Empty<byte>(), cancellationToken);
             if (response is not null)
@@ -1068,7 +996,6 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
         if (Capability.SupportsCommand(CommandId.SpatialAudio)
             && now - _lastSpatialAudioRefreshUtc >= TimeSpan.FromMinutes(2))
         {
-            ApplicationLog.Current?.Debug("Polling", "执行空间音频状态兜底回读。");
             _lastSpatialAudioRefreshUtc = now;
             var response = await TryRequestAsync(link, CommandId.SpatialAudio, CommandId.SpatialAudioResponse, Array.Empty<byte>(), cancellationToken);
             if (response is not null)
@@ -1108,9 +1035,6 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
         var current = _bassEngineState ?? new BassEngineState(0, 100, 0);
         var target = enabled ? current.Maximum : current.Minimum;
         var value = current with { Current = target };
-        ApplicationLog.Current?.Info(
-            "BassEngine.Protocol",
-            $"设置低音引擎：min={value.Minimum}，max={value.Maximum}，current={value.Current}。");
         if (!await WriteAsync(
                 RequireLink(),
                 BassEngine.SetCommand,
@@ -1188,17 +1112,14 @@ public sealed class OppoManager : BrandManagerBase, IBrandManager
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            ApplicationLog.Current?.Error("Capability", "读取 0x0100 能力位图超时，保留官方常驻命令。 ");
             return _capabilityReader.Empty;
         }
         catch (TimeoutException)
         {
-            ApplicationLog.Current?.Error("Capability", "读取 0x0100 能力位图失败：请求超时，保留官方常驻命令。 ");
             return _capabilityReader.Empty;
         }
         catch (InvalidOperationException)
         {
-            ApplicationLog.Current?.Error("Capability", "读取 0x0100 能力位图失败：当前链路不支持，保留官方常驻命令。 ");
             return _capabilityReader.Empty;
         }
     }

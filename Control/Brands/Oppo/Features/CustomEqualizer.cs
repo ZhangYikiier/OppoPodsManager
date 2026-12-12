@@ -1,7 +1,6 @@
 ﻿using System.Text;
 using OppoPodsManager.Control.Brands.Oppo.Models;
 using OppoPodsManager.Control.Core.Models;
-using OppoPodsManager.Control.Subsystems.Logging;
 
 namespace OppoPodsManager.Control.Brands.Oppo.Features;
 
@@ -88,10 +87,8 @@ public sealed class CustomEqualizer
 
     public bool Apply(ReadOnlySpan<byte> payload)
     {
-        ApplicationLog.Current?.Debug("Equalizer.Protocol", $"解析自定义 EQ：bytes={payload.Length}。");
         if (payload.Length < 2 || payload[0] != 0)
         {
-            ApplicationLog.Current?.Error("Equalizer.Protocol", "自定义 EQ 响应头无效。");
             return false;
         }
 
@@ -129,7 +126,6 @@ public sealed class CustomEqualizer
         }
 
         _state.SetEqualizerEntries(entries);
-        ApplicationLog.Current?.Info("Equalizer.Protocol", $"自定义 EQ 解析完成：count={entries.Count}。");
         return true;
     }
 

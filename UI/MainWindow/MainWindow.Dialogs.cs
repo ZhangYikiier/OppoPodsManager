@@ -21,7 +21,6 @@ namespace OppoPodsManager.UI.MainWindow;public partial class MainWindow{    priv
         DialogConfirmBtn.Background = Brushes.Transparent;
         DialogConfirmBtn.IsVisible = true;
         DialogOverlay.IsVisible = true;
-        _logManager?.Debug("UI", $"对话框: 打开输入框 -> {title}");
         DialogInput.Focus();
         DialogInput.SelectAll();
 
@@ -42,7 +41,6 @@ namespace OppoPodsManager.UI.MainWindow;public partial class MainWindow{    priv
         DialogConfirmBtn.Background = new SolidColorBrush(Color.Parse("#CCE81123"));
         DialogConfirmBtn.IsVisible = true;
         DialogOverlay.IsVisible = true;
-        _logManager?.Debug("UI", $"对话框: 打开确认框 -> {title}");
 
         return await _confirmTcs.Task;
     }
@@ -53,7 +51,7 @@ namespace OppoPodsManager.UI.MainWindow;public partial class MainWindow{    priv
         {
             DialogOverlay_Close();
             _confirmTcs?.TrySetResult(false);
-            ExportFeedback("https://jihulab.com/zhaoyi-ya-group/oppo-pods-manager/-/work_items/new");
+            // 反馈导出已随日志系统一并移除。
             return;
         }
         DialogOverlay_Close();
@@ -68,7 +66,6 @@ namespace OppoPodsManager.UI.MainWindow;public partial class MainWindow{    priv
 
     private void DialogCancel_Click(object? s, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        _logManager?.Debug("UI", "对话框: 取消");
         DialogOverlay_Close();
         _promptTcs?.TrySetResult(null);
         _confirmTcs?.TrySetResult(false);
@@ -76,7 +73,6 @@ namespace OppoPodsManager.UI.MainWindow;public partial class MainWindow{    priv
 
     private void DialogConfirm_Click(object? s, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        _logManager?.Debug("UI", "对话框: 确认");
         DialogOverlay_Close();
 
         if (_promptTcs != null)

@@ -3,7 +3,6 @@ using Avalonia.Interactivity;namespace OppoPodsManager.UI.MainWindow;public part
     {
         if (_currentPage != page)
         {
-            _logManager?.Debug("UI", $"页面切换: {_currentPage} -> {page}");
             _currentPage = page;
         }
         MainPanel.IsVisible = page == "home";
@@ -16,7 +15,6 @@ using Avalonia.Interactivity;namespace OppoPodsManager.UI.MainWindow;public part
         DeviceInfoPanel.IsVisible = page == "deviceinfo";
         PersonalPanel.IsVisible = page == "personal";
         SettingsPanel.IsVisible = page == "settings";
-        LogPanel.IsVisible = page == "log";
         AboutPanel.IsVisible = page == "about";
 
         NavHome.Classes.Remove("selected");
@@ -29,17 +27,9 @@ using Avalonia.Interactivity;namespace OppoPodsManager.UI.MainWindow;public part
         else if (page == "personal") NavPersonal.Classes.Add("selected");
         else NavSettings.Classes.Add("selected");
 
-        if (page != "log")
-            LogView.Stop();
         if (page == "deviceinfo" || page == "settings") SettingsView?.RefreshDeviceInfo();
         if (page == "eq" && _frontendState is not null)
             EqView?.ApplySnapshot(_frontendState.Snapshot);
-        if (page == "log") LogView.Start();
-    }
-    private void BtnViewLog_Click(object? s, Avalonia.Interactivity.RoutedEventArgs e)
-    {
-        _logManager?.Debug("UI", "日志面板: 打开");
-        ShowPage("log");
     }
     private void NavHome_Click(object? s, Avalonia.Interactivity.RoutedEventArgs e) => ShowPage("home");
     private void NavEq_Click(object? s, Avalonia.Interactivity.RoutedEventArgs e) => ShowPage("eq");

@@ -330,7 +330,6 @@ public partial class EqView : PageView
         else
             SetAllEqSliders(0);
         _eqCurrentId = item.EqId;
-        Log?.Debug("UI", $"EQ选中: name={item.Name} eqId={_eqCurrentId} isCustom={item.IsCustom} isDev={item.IsDeviceEntry}");
         BtnEqSave.IsEnabled = true;
         EqHintText.Text = string.Format(LanguageManager.Instance.GetString(LanguageManager.Instance.Eq_HintEditing), item.Name);
     }

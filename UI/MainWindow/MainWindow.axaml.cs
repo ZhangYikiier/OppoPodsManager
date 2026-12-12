@@ -26,7 +26,6 @@ using SukiUI.Enums;
 using SukiUI.Toasts;
 using OppoPodsManager.Control.Abstractions;
 using OppoPodsManager.Control.Subsystems.Desktop;
-using OppoPodsManager.Control.Subsystems.Logging;
 using OppoPodsManager.Control.Brands.Oppo.Models;
 using OppoPodsManager.Control.Core.Models;
 using NoiseOptionModel = OppoPodsManager.Control.Core.Features.NoiseOptionModel;
@@ -63,7 +62,6 @@ public partial class MainWindow : SukiWindow, IViewHost
     private readonly SettingsStore _uiSettings;
     private IDisposable? _interactiveSurface;
 
-    private ApplicationLog? _logManager;
     private DispatcherTimer? _bgApplyDebounceTimer;
     private IImage? _backgroundImageSource;
     private bool _realClose;
@@ -126,7 +124,6 @@ public partial class MainWindow : SukiWindow, IViewHost
     private int _currentThemeIndex;
     private readonly List<IDisposable> _linguaSubs = new();
     private readonly DesktopLinkService? _desktopLinks;
-    private readonly FeedbackExportService? _feedbackExporter;
     private readonly Action? _requestApplicationExit;
     private readonly Func<bool>? _shouldKeepWindowAlive;
     // 应用层提供的「关闭并重建主窗口」入口：仅窗口构造期能应用的设置（如 Acrylic 毛玻璃）
@@ -146,7 +143,6 @@ public partial class MainWindow : SukiWindow, IViewHost
         ModelCatalog? modelCatalog = null,
         CommandDispatcher? commandDispatcher = null,
         DesktopLinkService? desktopLinks = null,
-        FeedbackExportService? feedbackExporter = null,
         Action? requestApplicationExit = null,
         Func<bool>? shouldKeepWindowAlive = null,
         Action? requestWindowReload = null)
@@ -154,16 +150,13 @@ public partial class MainWindow : SukiWindow, IViewHost
         // 窗口只保存应用层注入的调度器，不在 UI 内部创建控制逻辑。
         _commandDispatcher = commandDispatcher;
         _desktopLinks = desktopLinks;
-        _feedbackExporter = feedbackExporter;
         _requestApplicationExit = requestApplicationExit;
         _shouldKeepWindowAlive = shouldKeepWindowAlive;
         _requestWindowReload = requestWindowReload;
         _uiSettings = new SettingsStore(nextSettings);
         _backgroundSelection = new BackgroundSelectionService(_uiSettings, _backgroundImages);
-        _logManager = ApplicationLog.Current;
         try
         {
-            _logManager?.Debug("UI", "MainWindow 构造开始");
 
         // 版本号统一取自 csproj 的 <Version>（经程序集元数据），提前写入 AppInfo，
         // 供关于页视图在 InitializeComponent 内读取，避免界面拆分后跨视图访问控件。
@@ -178,7 +171,6 @@ public partial class MainWindow : SukiWindow, IViewHost
         AddHandler(PointerPressedEvent, CloseFloatingMenusOnBlankClick, RoutingStrategies.Tunnel, handledEventsToo: true);
         NavHome.Classes.Add("selected");
 
-            _logManager?.Debug("UI", "InitializeComponent OK");
 
         // 初始化多语言字符串
 
@@ -223,9 +215,7 @@ public partial class MainWindow : SukiWindow, IViewHost
         // 启动时明确显示主页，确保未连接设备时仍显示原项目的空降噪卡片。
         ShowPage("home");
         }
-        catch (Exception ex)
-        {
-            _logManager?.Error("UI", "MainWindow 构造", ex);
+        catch (Exception) {
             throw;
         }
     }
@@ -236,22 +226,18 @@ public partial class MainWindow : SukiWindow, IViewHost
         ControlManager controlManager,
         ModelCatalog modelCatalog,
         OppoPodsManager.Assets.UserSettings.SettingsManager settings,
-        ApplicationLog log,
         CommandDispatcher commandDispatcher,
         DesktopLinkService? desktopLinks = null,
-        FeedbackExportService? feedbackExporter = null,
         Action? requestApplicationExit = null,
         Func<bool>? shouldKeepWindowAlive = null,
         Action? requestWindowReload = null)
-        : this(settings, modelCatalog, commandDispatcher, desktopLinks, feedbackExporter, requestApplicationExit, shouldKeepWindowAlive, requestWindowReload)
+        : this(settings, modelCatalog, commandDispatcher, desktopLinks, requestApplicationExit, shouldKeepWindowAlive, requestWindowReload)
     {
         _frontendState = frontendState;
         _controlManager = controlManager;
         _controlManager.AvailableDevicesChanged += OnAvailableDevicesChanged;
-        _logManager = log;
         _frontendState.Changed += OnNextStateChanged;
         PropertyChanged += OnWindowPropertyChanged;
-        _logManager.Info("UI", "主窗口已接入 Next 控制层，禁用原项目连接循环。 ");
         AttachViews();
         ApplyNextSnapshot(_frontendState.Snapshot);
         _ = HomeView?.RefreshNextDevicesAsync();
@@ -303,7 +289,6 @@ public partial class MainWindow : SukiWindow, IViewHost
         DeviceInfoView?.ApplySnapshot(snapshot);
         EqView?.ApplySnapshot(snapshot);
         SyncNextMultiDeviceList(snapshot);
-        _logManager?.Debug("UI", $"快照已应用：revision={snapshot.Revision}，connected={snapshot.IsConnected}，device={snapshot.DeviceName ?? ""}。");
     }
 
     // ========== 拆分时遗留的字段/嵌套类型/辅助方法（原 MainWindow 顶部作用域）==========
@@ -333,19 +318,17 @@ public partial class MainWindow : SukiWindow, IViewHost
     private void AttachViews()
     {
         AboutView.Host = this;
-        AboutView.Attach(_controlManager, _uiSettings, _logManager, _commandDispatcher, _frontendState, _desktopLinks);
-        LogView.Host = this;
-        LogView.Attach(_controlManager, _uiSettings, _logManager, _commandDispatcher, _frontendState, _desktopLinks);
+        AboutView.Attach(_controlManager, _uiSettings, _commandDispatcher, _frontendState, _desktopLinks);
         EqView.Host = this;
-        EqView.Attach(_controlManager, _uiSettings, _logManager, _commandDispatcher, _frontendState, _desktopLinks);
+        EqView.Attach(_controlManager, _uiSettings, _commandDispatcher, _frontendState, _desktopLinks);
         PersonalView.Host = this;
-        PersonalView.Attach(_controlManager, _uiSettings, _logManager, _commandDispatcher, _frontendState, _desktopLinks);
+        PersonalView.Attach(_controlManager, _uiSettings, _commandDispatcher, _frontendState, _desktopLinks);
         SettingsView.Host = this;
-        SettingsView.Attach(_controlManager, _uiSettings, _logManager, _commandDispatcher, _frontendState, _desktopLinks);
+        SettingsView.Attach(_controlManager, _uiSettings, _commandDispatcher, _frontendState, _desktopLinks);
         DeviceInfoView.Host = this;
-        DeviceInfoView.Attach(_controlManager, _uiSettings, _logManager, _commandDispatcher, _frontendState, _desktopLinks);
+        DeviceInfoView.Attach(_controlManager, _uiSettings, _commandDispatcher, _frontendState, _desktopLinks);
         HomeView.Host = this;
-        HomeView.Attach(_controlManager, _uiSettings, _logManager, _commandDispatcher, _frontendState, _desktopLinks);
+        HomeView.Attach(_controlManager, _uiSettings, _commandDispatcher, _frontendState, _desktopLinks);
     }
 
     void IViewHost.RequestNavigate(string page) => ShowPage(page);
@@ -393,29 +376,9 @@ public partial class MainWindow : SukiWindow, IViewHost
     }
 
     // ---- 设置页外壳级能力 ----
-    Task IViewHost.OpenUpdatePageAsync() => OpenUpdatePageAsync();
-    Task IViewHost.OpenFeedbackAsync() => ShowFeedbackDialogAsync();
     void IViewHost.ResyncMultiDeviceList() => SyncNextMultiDeviceList(_frontendState?.Snapshot);
     void IViewHost.SetEqControlsEnabled(bool enabled) => EqView?.SetControlsEnabled(enabled);
     void IViewHost.ApplyEarphoneImage(Image target, EarphoneSlot slot) => ReplaceEarphoneImage(target, slot);
     Task<bool> IViewHost.ShowFindWarningDialogAsync() => ShowFindWarningDialog();
 
-    private async Task ShowFeedbackDialogAsync()
-    {
-        _confirmTcs = new TaskCompletionSource<bool>();
-        _promptTcs = null;
-        DialogTitle.Text = LanguageManager.Instance.GetString(LanguageManager.Instance.Dialog_FeedbackTitle);
-        DialogMessage.FontSize = 13;
-        DialogMessage.Text = LanguageManager.Instance.GetString(LanguageManager.Instance.Dialog_FeedbackMessage);
-        DialogInput.IsVisible = false;
-        DialogCancelBtn.Content = LanguageManager.Instance.GetString(LanguageManager.Instance.Dialog_Cancel);
-        DialogCancelBtn.IsVisible = true;
-        DialogSkipBtn.Content = "GitLab";
-        DialogSkipBtn.IsVisible = true;
-        DialogConfirmBtn.Content = LanguageManager.Instance.GetString(LanguageManager.Instance.Dialog_Confirm);
-        DialogOverlay.IsVisible = true;
-        var ok = await _confirmTcs.Task;
-        if (!ok) return;
-        ExportFeedback("https://github.com/Zhaoyi-ya/OppoPodsManager/issues/new");
-    }
 }

@@ -45,14 +45,12 @@ public partial class PersonalView : PageView
             if (_initializing) return;
             var on = CbLowBatteryToast.IsChecked == true;
             UiSettings.SetBool("LowBatteryToast", on);
-            Log?.Debug("UI", $"设置: 低电量提醒 -> {on}");
         };
         CbConnectionToast.IsCheckedChanged += (_, _) =>
         {
             if (_initializing) return;
             var on = CbConnectionToast.IsChecked == true;
             UiSettings.SetBool("ConnectionToast", on);
-            Log?.Debug("UI", $"设置: 连接弹窗 -> {on}");
         };
         BtnBgLeft.Click += BtnBgLeft_Click;
         BtnBgRight.Click += BtnBgRight_Click;
@@ -71,7 +69,6 @@ public partial class PersonalView : PageView
         {
             var on = CbAdvancedRender.IsChecked == true;
             UiSettings.SetBool("AdvancedRender", on);
-            Log?.Debug("UI", $"设置: 高级渲染 -> {on}");
             Host?.SetAdvancedRender(on);
         };
         CbAcrylicBlur.IsCheckedChanged += (_, _) =>
@@ -86,12 +83,11 @@ public partial class PersonalView : PageView
     public override void Attach(
         ControlManager? controlManager,
         SettingsStore uiSettings,
-        ApplicationLog? log,
         CommandDispatcher? commandDispatcher,
         FrontendState? frontendState,
         DesktopLinkService? desktopLinks)
     {
-        base.Attach(controlManager, uiSettings, log, commandDispatcher, frontendState, desktopLinks);
+        base.Attach(controlManager, uiSettings, commandDispatcher, frontendState, desktopLinks);
         _initializing = true;
         try
         {
@@ -200,7 +196,6 @@ public partial class PersonalView : PageView
     {
         if (_refreshingComboBoxes) return;
         var idx = CbTheme.SelectedIndex;
-        Log?.Debug("UI", $"用户操作: 切换主题 -> {idx}");
         Host?.ApplyTheme(idx);
     }
 
@@ -217,7 +212,6 @@ public partial class PersonalView : PageView
     {
         if (_refreshingComboBoxes || _initializing) return;
         UiSettings.SetInt("ToastDuration", ToastDurationSecondsFromIndex(CbToastDuration.SelectedIndex));
-        Log?.Debug("UI", $"设置: Toast 时长索引 -> {CbToastDuration.SelectedIndex}");
     }
 
     private int ReadToastDurationIndex()

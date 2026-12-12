@@ -49,12 +49,10 @@ using SukiUI;namespace OppoPodsManager.UI.MainWindow;public partial class MainWi
         if (_requestWindowReload is null)
         {
             // 未接入应用层（AOT 无参构造 / 设计期）：单窗口、不重建，保持原有的提示行为，下次启动生效。
-            _logManager?.Debug("UI", "窗口未接入重载回调，Acrylic 设置将在下次启动生效。");
             ShowAcrylicToast(ReadUiBool("AcrylicBlur", false));
             return;
         }
 
-        _logManager?.Debug("UI", "重新加载主窗口以应用 Acrylic 设置。");
         _reloadingWindow = true;
         _requestWindowReload();
     }
@@ -74,7 +72,6 @@ using SukiUI;namespace OppoPodsManager.UI.MainWindow;public partial class MainWi
     internal void ApplyAcrylicBlurSilently(bool on)
     {
         WriteUiBool("AcrylicBlur", on);
-        _logManager?.Debug("UI", $"设置: Acrylic 模糊(静默) -> {on}");
         if (on)
             SelectBackground("default");
         UpdateBackgroundSettingsAvailability(on);
@@ -110,20 +107,17 @@ using SukiUI;namespace OppoPodsManager.UI.MainWindow;public partial class MainWi
 
     private void CustomMin_Click(object? s, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        _logManager?.Debug("UI", "窗口操作: 最小化");
         WindowState = WindowState.Minimized;
     }
 
     private void CustomMax_Click(object? s, Avalonia.Interactivity.RoutedEventArgs e)
     {
         var nextState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
-        _logManager?.Debug("UI", $"窗口操作: 切换窗口状态 -> {nextState}");
         WindowState = nextState;
     }
 
     private void CustomClose_Click(object? s, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        _logManager?.Debug("UI", "窗口操作: 点击关闭按钮");
         Close();
     }
     private void OnWindowClosing(object? s, WindowClosingEventArgs e)
@@ -171,7 +165,6 @@ using SukiUI;namespace OppoPodsManager.UI.MainWindow;public partial class MainWi
         _linguaSubs.Clear();
         EqView?.StopDebounceTimer();
         _bgApplyDebounceTimer?.Stop();
-        LogView?.Stop();
         DisposeWindowImages();
         SetBackgroundImageSource(null, "");
         _backgroundImages.Dispose();

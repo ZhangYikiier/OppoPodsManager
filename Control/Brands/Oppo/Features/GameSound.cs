@@ -1,6 +1,5 @@
 ﻿using OppoPodsManager.Control.Brands.Oppo.Models;
 using OppoPodsManager.Control.Core.Models;
-using OppoPodsManager.Control.Subsystems.Logging;
 
 namespace OppoPodsManager.Control.Brands.Oppo.Features;
 
@@ -21,9 +20,6 @@ public sealed class GameSound
 
         var type = payload[1];
         _state.SetGame(_state.Snapshot().Game with { SoundType = type });
-        ApplicationLog.Current?.Debug(
-            "GameSound.Protocol",
-            $"解析游戏音效状态：raw={Convert.ToHexString(payload)}，type={type}，enabled={type != 0}。 ");
         return true;
     }
 }

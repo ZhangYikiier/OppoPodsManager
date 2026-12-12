@@ -2,7 +2,6 @@
 using OppoPodsManager.Assets.UserSettings;
 using OppoPodsManager.Control.Abstractions;
 using OppoPodsManager.Control.Subsystems.Desktop;
-using OppoPodsManager.Control.Subsystems.Logging;
 using OppoPodsManager.Control.Brands.Oppo.Models;
 using OppoPodsManager.Control.Core.Models;
 
@@ -19,7 +18,6 @@ public abstract class PageView : UserControl
 
     protected ControlManager? ControlManager;
     protected SettingsStore UiSettings = null!;
-    protected ApplicationLog? Log;
     protected CommandDispatcher? CommandDispatcher;
     protected FrontendState? FrontendState;
     protected DesktopLinkService? DesktopLinks;
@@ -27,14 +25,12 @@ public abstract class PageView : UserControl
     public virtual void Attach(
         ControlManager? controlManager,
         SettingsStore uiSettings,
-        ApplicationLog? log,
         CommandDispatcher? commandDispatcher,
         FrontendState? frontendState,
         DesktopLinkService? desktopLinks)
     {
         ControlManager = controlManager;
         UiSettings = uiSettings;
-        Log = log;
         CommandDispatcher = commandDispatcher;
         FrontendState = frontendState;
         DesktopLinks = desktopLinks;

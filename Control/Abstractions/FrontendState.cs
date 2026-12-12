@@ -1,6 +1,5 @@
 ﻿
 using OppoPodsManager.Control.Core.Models;
-using OppoPodsManager.Control.Subsystems.Logging;
 namespace OppoPodsManager.Control.Abstractions;
 // 管理窗口可见性租约和面向界面的最新业务快照。
 public sealed class FrontendState
@@ -34,13 +33,10 @@ public sealed class FrontendState
         var revision = Interlocked.Increment(ref _publishedRevision);
         var normalized = snapshot with { Revision = revision };
         Volatile.Write(ref _snapshot, normalized);
-        ApplicationLog.Current?.Debug("State", $"发布状态：revision={normalized.Revision}，connected={normalized.IsConnected}，device={normalized.DeviceName ?? ""}，listeners={Changed?.GetInvocationList().Length ?? 0}。");
         foreach (var handler in Changed?.GetInvocationList() ?? Array.Empty<Delegate>())
         {
             try { ((EventHandler<BusinessSnapshot>)handler)(this, normalized); }
-            catch (Exception exception)
-            {
-                ApplicationLog.Current?.Error("State", "状态监听器处理失败。", exception);
+            catch (Exception) {
             }
         }
     }
@@ -71,7 +67,6 @@ public sealed class FrontendState
     public IDisposable AcquireInteractiveSurface()
     {
         var count = Interlocked.Increment(ref _interactiveSurfaceCount);
-        ApplicationLog.Current?.Info("Polling", $"获取交互界面租约：count={count}。");
         if (count == 1)
             RaiseInteractivePollingChanged(true);
         return new InteractiveSurfaceLease(this);
@@ -79,7 +74,6 @@ public sealed class FrontendState
     private void ReleaseInteractiveSurface()
     {
         var count = Interlocked.Decrement(ref _interactiveSurfaceCount);
-        ApplicationLog.Current?.Info("Polling", $"释放交互界面租约：count={count}。");
         if (count == 0)
             RaiseInteractivePollingChanged(false);
     }
@@ -88,9 +82,7 @@ public sealed class FrontendState
         foreach (var handler in InteractivePollingChanged?.GetInvocationList() ?? Array.Empty<Delegate>())
         {
             try { ((EventHandler<bool>)handler)(this, enabled); }
-            catch (Exception exception)
-            {
-                ApplicationLog.Current?.Error("Polling", "交互轮询状态监听器处理失败。", exception);
+            catch (Exception) {
             }
         }
     }

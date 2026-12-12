@@ -150,7 +150,6 @@ namespace OppoPodsManager.UI.MainWindow;public partial class MainWindow{    priv
             return;
         SyncNextMultiDeviceList(_frontendState?.Snapshot);
         SettingsView?.RefreshRestoreHiddenDevicesButton();
-        _logManager?.Debug("UI", $"本地隐藏多设备 addr={device.Address}");
     }
 
     private string GetDeviceConnectionText(ConnectedDeviceSnapshot d)

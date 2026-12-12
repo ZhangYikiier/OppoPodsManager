@@ -28,12 +28,11 @@ public partial class SettingsView : PageView
     public override void Attach(
         ControlManager? controlManager,
         SettingsStore uiSettings,
-        ApplicationLog? log,
         CommandDispatcher? commandDispatcher,
         FrontendState? frontendState,
         DesktopLinkService? desktopLinks)
     {
-        base.Attach(controlManager, uiSettings, log, commandDispatcher, frontendState, desktopLinks);
+        base.Attach(controlManager, uiSettings, commandDispatcher, frontendState, desktopLinks);
         // 开关初始化（页面本地设置）
         CbTray.IsChecked = UiSettings.GetBool("TrayEnabled", false);
         CbAuto.IsChecked = UiSettings.GetBool("AutoStart", false);
@@ -58,25 +57,13 @@ public partial class SettingsView : PageView
     {
         var on = CbTray.IsChecked == true;
         UiSettings.SetBool("TrayEnabled", on);
-        Log?.Debug("UI", $"设置: 关闭到托盘 -> {on}");
     }
     private void CbAuto_Changed(object? s, RoutedEventArgs e)
     {
         var on = CbAuto.IsChecked == true;
         UiSettings.SetBool("AutoStart", on);
-        Log?.Debug("UI", $"设置: 开机自启 -> {on}");
     }
     // ====== 工具按钮 ======
-    // 不再联网检测版本：直接用默认浏览器打开 GitHub Releases 页面。
-    private async void BtnCheckUpdate_Click(object? s, RoutedEventArgs e)
-    {
-        try { if (Host is not null) await Host.OpenUpdatePageAsync(); }
-        finally { BtnCheckUpdate.IsEnabled = true; }
-    }
-    private void BtnFeedback_Click(object? s, RoutedEventArgs e)
-        => _ = Host?.OpenFeedbackAsync();
-    private void BtnViewLog_Click(object? s, RoutedEventArgs e)
-        => Host?.RequestNavigate("log");
     private void About_Click(object? s, RoutedEventArgs e)
         => Host?.RequestNavigate("about");
     private void BtnRestoreHiddenDevices_Click(object? s, RoutedEventArgs e)
@@ -86,7 +73,6 @@ public partial class SettingsView : PageView
         RefreshRestoreHiddenDevicesButton();
         _ = CommandDispatcher?.RunAsync("刷新多设备列表",
             manager => manager.RefreshMultiDeviceAsync(CancellationToken.None));
-        Log?.Debug("UI", "已清除本地隐藏设备策略并同步多设备状态");
     }
     // ====== 连接策略卡 ======
     internal void UpdateConnectionStrategyVisibility(bool visible)

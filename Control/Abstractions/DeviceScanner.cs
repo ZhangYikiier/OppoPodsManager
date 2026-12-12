@@ -47,9 +47,7 @@ public sealed class DeviceScanner : IDisposable
             var plans = CreatePlans(args.Devices);
             PlansChanged?.Invoke(this, new DevicePlansChangedEventArgs(plans, args.Generation));
         }
-        catch (Exception exception)
-        {
-            global::OppoPodsManager.Control.Subsystems.Logging.ApplicationLog.Current?.Error("Discovery", "设备变化转换失败。", exception);
+        catch (Exception) {
         }
     }
 

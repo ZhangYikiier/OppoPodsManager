@@ -187,10 +187,7 @@ internal sealed class LinuxGattConnection : IRawConnection
                         DataReceived?.Invoke(this, new ReadOnlyMemory<byte>(data));
                     }
                 }
-                catch (Exception exception)
-                {
-                    global::OppoPodsManager.Control.Subsystems.Logging.ApplicationLog.Current?.Debug(
-                        "LinuxGatt", $"读取 RX 特征失败（已忽略）：{exception.Message}");
+                catch (Exception) {
                 }
 
                 await Task.Delay(50, cancellationToken);

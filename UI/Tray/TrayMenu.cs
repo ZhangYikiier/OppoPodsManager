@@ -4,7 +4,6 @@ using OppoPodsManager.Control.Brands.Oppo.Features;
 using OppoPodsManager.Control.Brands.Oppo.Models;
 using OppoPodsManager.Control.Core.Models;
 using OppoPodsManager.Assets.Localization;
-using OppoPodsManager.Control.Subsystems.Logging;
 using OppoPodsManager.Control.Core.Features;
 
 namespace OppoPodsManager.UI.Tray;
@@ -29,13 +28,11 @@ internal static class TrayMenu
         var showItem = new NativeMenuItem(TranslationCatalog.Get("Tray_ShowMain"));
         showItem.Click += (_, _) =>
         {
-            ApplicationLog.Current?.Info("Tray", "点击托盘菜单：显示主窗口。");
             showMainWindow();
         };
         var miniItem = new NativeMenuItem(TranslationCatalog.Get("Tray_ShowMini"));
         miniItem.Click += (_, _) =>
         {
-            ApplicationLog.Current?.Info("Tray", "点击托盘菜单：显示小窗口。");
             showMiniWindow();
         };
         menu.Add(miniItem);
@@ -44,7 +41,6 @@ internal static class TrayMenu
         var exitItem = new NativeMenuItem(TranslationCatalog.Get("Tray_Quit"));
         exitItem.Click += (_, _) =>
         {
-            ApplicationLog.Current?.Info("Tray", "点击托盘菜单：退出应用。");
             exitApplication();
         };
         menu.Add(exitItem);
@@ -100,7 +96,6 @@ internal static class TrayMenu
             var item = new NativeMenuItem($"{(snapshot.Noise.Mode == mode ? "✓ " : string.Empty)}{DeviceText.NoiseModeName(mode)}");
             item.Click += async (_, _) =>
             {
-                ApplicationLog.Current?.Info("Tray", $"点击托盘菜单降噪：mode={mode}。");
                 await dispatcher.RunAsync(
                     "托盘降噪",
                     active => active.SetNoiseCancellationAsync(mode, CancellationToken.None));
@@ -137,7 +132,6 @@ internal static class TrayMenu
         var item = new NativeMenuItem($"{(enabled ? "✓ " : string.Empty)}{label}");
         item.Click += async (_, _) =>
         {
-            ApplicationLog.Current?.Info("Tray", $"点击托盘菜单开关：label={label}，enabled={!enabled}。");
             await dispatcher.RunAsync(operation, _ => setEnabled(!enabled));
         };
         menu.Add(item);

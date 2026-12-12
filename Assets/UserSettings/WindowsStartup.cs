@@ -1,6 +1,5 @@
 ﻿using System.Diagnostics;
 using Microsoft.Win32;
-using OppoPodsManager.Control.Subsystems.Logging;
 
 namespace OppoPodsManager.Assets.UserSettings;
 
@@ -39,12 +38,10 @@ public static class WindowsStartup
         try
         {
             SetEnabled(enabled);
-            ApplicationLog.Current?.Info("Settings", $"Windows 开机启动已更新：enabled={enabled}。");
             return true;
         }
         catch (Exception exception)
         {
-            ApplicationLog.Current?.Error("Settings", "设置 Windows 开机自启失败。", exception);
             Trace.TraceError("设置 Windows 开机自启失败：" + exception);
             return false;
         }

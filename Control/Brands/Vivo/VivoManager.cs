@@ -8,7 +8,6 @@ using OppoPodsManager.Communication.Abstractions;
 using OppoPodsManager.Control.Abstractions;
 using OppoPodsManager.Control.Core.Transport;
 using OppoPodsManager.Control.Core.Models;
-using OppoPodsManager.Control.Subsystems.Logging;
 using OppoPodsManager.Control.Brands.Vivo.Models;
 using OppoPodsManager.Control.Subsystems.Equalizers;
 using OppoPodsManager.Control.Core;
@@ -68,8 +67,6 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
     private byte _noiseMode = 0xFF;   // 0xFF = 尚未得知
     private byte _reduceModel;        // 降噪档位（reduceNoiseModelConfig），随回读更新
     private readonly Dictionary<NoiseMode, byte> _reduceModelByMode = new(); // 设备回读的每模式 reduceModel 缓存，SET 时原样回传
-    // 0x0300 握手是否成功：仅成功时才说明当前通道是活的 GAIA 通道，可安全启用主动上报。
-    private bool _handshakeOk;
     public VivoManager(VivoModelCatalog? modelCatalog = null)
     {
         _modelCatalog = modelCatalog ?? new VivoModelCatalog([]);
@@ -88,7 +85,6 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
     {
         // 交互界面打开时缩短电量保底读取间隔，功能状态优先由设备通知更新。
         InteractivePolling = enabled;
-        ApplicationLog.Current?.Debug("Vivo", $"交互轮询状态已更新：enabled={enabled}。");
     }
     public async Task DisconnectAsync()
     {
@@ -157,9 +153,7 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
                 cancellationToken);
             return response is not null;
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Vivo", $"设置通话操作失败：{exception.Message}", exception);
+        catch (Exception) {
             return false;
         }
     }
@@ -181,9 +175,7 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
                 cancellationToken);
             return response is not null && ApplyGameMode(response.Payload.Span);
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Vivo", $"设置低延迟游戏模式失败：{exception.Message}", exception);
+        catch (Exception) {
             return false;
         }
     }
@@ -204,9 +196,7 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
                 cancellationToken);
             return response is not null && ApplyAudioEffect(response.Payload.Span);
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Vivo", $"设置内置音效失败：id={presetId}，{exception.Message}", exception);
+        catch (Exception) {
             return false;
         }
     }
@@ -241,9 +231,7 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
                 cancellationToken);
             return response is not null && ApplySpatialAudio(response.Payload.Span);
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Vivo", $"设置空间音频失败：{exception.Message}", exception);
+        catch (Exception) {
             return false;
         }
     }
@@ -335,7 +323,6 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
         var setSuffixText = _noiseMap.NoiseSetSuffix is null
             ? "reduceModel-style(2字节)"
             : "[" + string.Join(",", _noiseMap.NoiseSetSuffix) + "]";
-        ApplicationLog.Current?.Debug("Vivo", $"选择协议画像：device={deviceName}，model={_vivoCapability.ModelName}，known={_vivoCapability.IsKnownModel}，gaiaVersion={_profile.GaiaVersion}，queryPayload={_profile.NoiseQueryPayload.Length} 字节，噪声SET载荷={setSuffixText}。");
         Link = link;
         // dszsu: 统一安装通知处理器
         InstallNotificationHandlers(link);
@@ -362,12 +349,9 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
         try
         {
             await link.RequestAsync(VivoConstants.Handshake, VivoConstants.HandshakeResponse, Array.Empty<byte>(), cancellationToken);
-            _handshakeOk = true;
         }
         catch (Exception exception)
         {
-            _handshakeOk = false;
-            ApplicationLog.Current?.Info("Vivo", $"握手未响应，通道不可用：{exception.Message}");
             throw new ChannelUnusableException($"vivo 0x0300 握手未响应，当前 RFCOMM 通道不可用：{exception.Message}", exception);
         }
         // 注册通知握手：让耳机开始主动推送各状态 report 帧（与 OPPO 同源，空载荷一发即开推）。
@@ -421,9 +405,7 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
             if (response is not null)
                 ApplyBattery(response.Payload.Span);
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Debug("Vivo", $"电量查询失败：{exception.Message}");
+        catch (Exception) {
         }
     }
     private async Task RefreshNoiseAsync(ConnectionLink link, CancellationToken cancellationToken)
@@ -438,21 +420,17 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
             // 仅接受最新发出的查询响应；过期的在途旧查询（设值前发出）直接丢弃，防止 UI 闪回旧状态。
             if (seq < _noiseHighest)
             {
-                ApplicationLog.Current?.Debug("Vivo", $"降噪查询响应已过期（seq={seq} < 最新={_noiseHighest}），跳过以避免 UI 回闪。");
                 return;
             }
             // 设值沉降窗口：设备尚未真正切到新模式，此刻回读到的是切换前状态，丢弃以免覆盖乐观值（UI 回闪）。
             if (DateTime.UtcNow < _noiseApplyDeadline)
             {
-                ApplicationLog.Current?.Debug("Vivo", $"降噪查询落在设值沉降窗口内（seq={seq}），丢弃旧模式回读以避免 UI 回闪。");
                 return;
             }
             if (response is not null)
                 ApplyNoise(response.Payload.Span);
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Debug("Vivo", $"降噪查询失败：{exception.Message}");
+        catch (Exception) {
         }
     }
     // ---- 设备信息主动查询（首次连接即查，填充"设备详情"页固件版本/型号）----
@@ -465,25 +443,19 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
         {
             var response = await link.RequestAsync(
                 VivoConstants.QueryFirmware, VivoConstants.ReportFirmware, Array.Empty<byte>(), cancellationToken);
-            ApplicationLog.Current?.Debug("Vivo", $"初始固件查询：success={response is not null}。");
             if (response is not null)
                 ApplyFirmware(response.Payload.Span);
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Debug("Vivo", $"固件查询失败：{exception.Message}");
+        catch (Exception) {
         }
         try
         {
             var response = await link.RequestAsync(
                 VivoConstants.QueryModel, VivoConstants.ReportModel, Array.Empty<byte>(), cancellationToken);
-            ApplicationLog.Current?.Debug("Vivo", $"初始型号查询：success={response is not null}。");
             if (response is not null)
                 ApplyModel(response.Payload.Span);
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Debug("Vivo", $"型号查询失败：{exception.Message}");
+        catch (Exception) {
         }
     }
     private void OnFirmwareReport(ProtocolFrame frame) => ApplyFirmware(frame.Payload.Span);
@@ -492,7 +464,6 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
     {
         // 诊断：记录原始字节，便于确认 vivo 固件应答格式
         var rawHex = Convert.ToHexString(payload.ToArray());
-        ApplicationLog.Current?.Debug("Vivo", $"固件版本原始响应：bytes={payload.Length}，hex={rawHex}。");
         if (payload.Length < 1)
             return;
         // vivo 固件为紧凑二进制版本（实测 00 01 02 03 04 05 09 0C → 2.5.9）：
@@ -528,7 +499,6 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
         if (current.FirmwareVersion != firmware)
         {
             State.SetIdentity(current with { FirmwareVersion = firmware });
-            ApplicationLog.Current?.Info("Vivo", $"固件版本解析完成：version={firmware}（rawHex={rawHex}）。");
         }
     }
     // 固件版本归一化：遥测 "V" 字段形如 "2.5.9_2.5.9"（下划线左=固件、右=兼容/副版本），
@@ -552,7 +522,6 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
     private void ApplyModel(ReadOnlySpan<byte> payload)
     {
         var rawHex = Convert.ToHexString(payload.ToArray());
-        ApplicationLog.Current?.Debug("Vivo", $"型号原始响应：bytes={payload.Length}，hex={rawHex}。");
         if (payload.Length < 1)
             return;
         var text = payload[0] == 0 && payload.Length >= 3
@@ -567,7 +536,6 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
             if (current.ModelName != model)
             {
                 State.SetIdentity(current with { ModelName = model });
-                ApplicationLog.Current?.Info("Vivo", $"型号解析完成：model={model}。");
             }
         }
     }
@@ -597,7 +565,6 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
                 cancellationToken);
             if (seq < _gameHighest)
             {
-                ApplicationLog.Current?.Debug("Vivo", $"游戏模式查询响应已过期（seq={seq} < 最新={_gameHighest}），跳过。");
                 return;
             }
             if (response is not null && response.Payload.Length >= 1)
@@ -610,13 +577,10 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
         {
             if (_runtimeUnsupported.Add(VivoFeatureMatrix.LowLatencyGaming))
             {
-                ApplicationLog.Current?.Info("Vivo", "游戏模式查询超时，本会话停止轮询并隐藏控件。");
                 State.NotifyChanged();
             }
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Debug("Vivo", $"低延迟游戏模式查询失败：{exception.Message}");
+        catch (Exception) {
         }
     }
     // 读取空间音频当前模式及设备可选的场景索引。
@@ -633,7 +597,6 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
                 cancellationToken);
             if (seq < _spatialHighest)
             {
-                ApplicationLog.Current?.Debug("Vivo", $"空间音效查询响应已过期（seq={seq} < 最新={_spatialHighest}），跳过。");
                 return;
             }
             if (response is not null && response.Payload.Length >= 1)
@@ -646,13 +609,10 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
         {
             if (_runtimeUnsupported.Add(VivoFeatureMatrix.SpatialAudio))
             {
-                ApplicationLog.Current?.Info("Vivo", "空间音效查询超时，本会话停止轮询并隐藏控件。");
                 State.NotifyChanged();
             }
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Debug("Vivo", $"空间音频查询失败：{exception.Message}");
+        catch (Exception) {
         }
     }
     // 读取当前内置音效；自定义 DeepX 回包会保留为未选择状态而不伪装成预设。
@@ -668,9 +628,7 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
             if (response is not null)
                 ApplyAudioEffect(response.Payload.Span);
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Debug("Vivo", $"内置音效查询失败：{exception.Message}");
+        catch (Exception) {
         }
     }
     // 噪声控制当前模式切换：payload = [mode, 0x03, 0x01]（GAIA v4，官方 App HCI 抓包逐字节实锤）。
@@ -709,12 +667,8 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
         {
             // 设备可能以 set 自身（0x0130）或 0x8230 上报帧回包；Router 订阅已捕获并解析，
             // 状态已被 ApplyNoise 更新，故视为已生效，不报错。
-            ApplicationLog.Current?.Info("Vivo",
-                $"set_noise_mode(0x{VivoConstants.ActiveNoiseSetCommand:X4}) 未在约定 ack(0x{VivoConstants.ActiveNoiseAckCommand:X4}) 收到回包，但已通过其他回包帧更新状态。");
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Vivo", $"设置降噪失败：{exception.Message}", exception);
+        catch (Exception) {
             return false;
         }
         // 乐观更新：立即把 UI 切到目标模式，避免"设值后回读旧值→UI 闪回切换前状态"。
@@ -738,12 +692,9 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
         {
             await Link.RequestAsync(VivoConstants.SetFindDevice, VivoConstants.AckFindDevice,
                 new byte[] { enabled ? (byte)1 : (byte)0 }, cancellationToken);
-            ApplicationLog.Current?.Info("Vivo", $"查找耳机命令已发送：enabled={enabled}。");
             return true;
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Vivo", $"查找耳机命令失败：{exception.Message}", exception);
+        catch (Exception) {
             return false;
         }
     }
@@ -758,9 +709,7 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
             await RefreshSpatialAudioAsync(Link, cancellationToken);
             return true;
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Vivo", $"设置空间音效失败：{exception.Message}", exception);
+        catch (Exception) {
             return false;
         }
     }
@@ -803,9 +752,7 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
                 OnMultiConnectReport(response);
             return true;
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Debug("Vivo", $"多设备列表查询失败：{exception.Message}");
+        catch (Exception) {
             // 注意：此处不再将 TimeoutException 标记为"运行期不支持"。
             // 原因：多设备列表查询现在对所有声明支持双连的型号（含 KnownForced 的 TWS 3e）都尝试，
             // 超时可能只是当前无其他配对设备，不应永久禁用后续轮询。
@@ -902,7 +849,6 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
                     break;
                 case MultiDeviceOperation.AutomaticPriority:
                     // vivo 无"自动优先级"概念，忽略以免误发未知命令。
-                    ApplicationLog.Current?.Info("Vivo", "vivo 无自动优先级概念，忽略该操作。");
                     return true;
                 case MultiDeviceOperation.Connect:
                 case MultiDeviceOperation.Disconnect:
@@ -925,9 +871,7 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
             await RefreshMultiDeviceCoreAsync(Link, cancellationToken);
             return true;
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Vivo", $"多设备操作失败：{exception.Message}", exception);
+        catch (Exception) {
             return false;
         }
     }
@@ -943,9 +887,7 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
             State.NotifyChanged();
             return true;
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Vivo", $"双连开关失败：{exception.Message}", exception);
+        catch (Exception) {
             return false;
         }
     }
@@ -953,7 +895,6 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
     // 耳机经 0x8509 主动索要时间，主机单向应答 0x0509（7 字节本地时间）。
     private void OnPeerTimeRequest(ProtocolFrame frame)
     {
-        ApplicationLog.Current?.Debug("Vivo", $"收到耳机时间请求 0x{frame.Command:X4}，准备应答 0x{VivoConstants.HostTimeResponse:X4}。");
         var now = DateTime.Now;
         var payload = new byte[]
         {
@@ -975,11 +916,8 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
                 return;
             // 单向应答：复用连接层的请求串行门，避免与轮询发送在字节层面交错。
             await Link.SendFireAndForgetAsync(VivoConstants.HostTimeResponse, payload, CancellationToken.None);
-            ApplicationLog.Current?.Debug("Vivo", "已应答耳机时间请求 0x0509。");
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Debug("Vivo", $"应答时间请求失败：{exception.Message}");
+        catch (Exception) {
         }
     }
     // ---- 实时佩戴/在盒状态（REPORT 0x820D，随取放主动推送）----
@@ -997,7 +935,6 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
             return;
         var enabled = p[1] != 0;
         var stateStr = enabled ? "开" : "关";
-        ApplicationLog.Current?.Debug("Vivo", "佩戴检测开关状态：" + stateStr + "（payload=" + Convert.ToHexString(p.ToArray()) + "）。");
         _wearDetectionEnabled = enabled;
         State.NotifyChanged();
     }
@@ -1015,7 +952,6 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
         var rightWorn   = (flags & 0x08) != 0;
         var left  = leftWorn  ? EarWearState.Worn  : (leftInCase  ? EarWearState.InCase : EarWearState.Removed);
         var right = rightWorn ? EarWearState.Worn  : (rightInCase ? EarWearState.InCase : EarWearState.Removed);
-        ApplicationLog.Current?.Debug("Vivo", $"佩戴状态更新：左={left}，右={right}（flags=0x{flags:X2}，左 在盒={leftInCase}/佩戴={leftWorn}，右 在盒={rightInCase}/佩戴={rightWorn}）。");
         State.SetWear(new WearSnapshot(left, right));
     }
     private async Task<bool> SetWearDetectionCoreAsync(bool enabled, CancellationToken cancellationToken)
@@ -1026,13 +962,10 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
         {
             await Link.RequestAsync(VivoConstants.SetWearDetection, VivoConstants.AckWearDetection,
                 new byte[] { enabled ? (byte)1 : (byte)0 }, cancellationToken);
-            ApplicationLog.Current?.Info("Vivo", $"佩戴检测开关已发送：enabled={enabled}。");
             await RefreshWearStatusAsync(Link, cancellationToken);
             return true;
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Vivo", $"设置佩戴检测失败：{exception.Message}", exception);
+        catch (Exception) {
             return false;
         }
     }
@@ -1045,9 +978,7 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
             if (response is not null)
                 ApplyWear(response.Payload.Span);
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Debug("Vivo", $"佩戴状态查询失败：{exception.Message}");
+        catch (Exception) {
         }
     }
     // 佩戴检测开关状态：查询 0x0203，耳机回 0x8203（由 OnWearDetectionReport 解析并回填 _wearDetectionEnabled）。
@@ -1058,9 +989,7 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
             await link.RequestAsync(
                 VivoConstants.QueryWearDetection, VivoConstants.ReportWearDetection, Array.Empty<byte>(), cancellationToken);
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Debug("Vivo", $"佩戴检测开关查询失败：{exception.Message}");
+        catch (Exception) {
         }
     }
     // ---- 听力保护（SET 0x0152 / QUERY 0x0252 / REPORT 0x8252，APK 逆向实锤；开关型，payload [enable]）----
@@ -1071,7 +1000,6 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
         if (p.Length < 2)
             return;
         var enabled = p[1] != 0;
-        ApplicationLog.Current?.Debug("Vivo", "听力保护开关状态：" + (enabled ? "开" : "关") + "（payload=" + Convert.ToHexString(p.ToArray()) + "）。");
         _hearingProtectionEnabled = enabled;
         State.NotifyChanged();
     }
@@ -1083,13 +1011,10 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
         {
             await Link.RequestAsync(VivoConstants.SetHearingProtection, VivoConstants.AckHearingProtection,
                 new byte[] { enabled ? (byte)1 : (byte)0 }, cancellationToken);
-            ApplicationLog.Current?.Info("Vivo", $"听力保护开关已发送：enabled={enabled}。");
             await RefreshHearingProtectionAsync(Link, cancellationToken);
             return true;
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Vivo", $"设置听力保护失败：{exception.Message}", exception);
+        catch (Exception) {
             return false;
         }
     }
@@ -1100,9 +1025,7 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
             await link.RequestAsync(
                 VivoConstants.QueryHearingProtection, VivoConstants.ReportHearingProtection, Array.Empty<byte>(), cancellationToken);
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Debug("Vivo", $"听力保护查询失败：{exception.Message}");
+        catch (Exception) {
         }
     }
     // ---- 电量/降噪/空间/音效/播放：订阅耳机主动上报 ----
@@ -1116,7 +1039,6 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
         if (p.Length < 1)
             return;
         _spatialSoundEnabled = (p.Length >= 2 ? p[1] : p[0]) != 0;
-        ApplicationLog.Current?.Debug("Vivo", $"空间音频主动上报：{(_spatialSoundEnabled == true ? "开" : "关")}。");
         State.NotifyChanged();
     }
     // ---- 遥测/设备信息上报（0x8224，耳机主动推送）----
@@ -1150,7 +1072,6 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
                     if (current is not null && current.FirmwareVersion != firmware)
                     {
                         State.SetIdentity(current with { FirmwareVersion = firmware });
-                        ApplicationLog.Current?.Info("Vivo", $"遥测上报固件版本：{firmware}。");
                     }
                     else if (current is null)
                     {
@@ -1161,14 +1082,11 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
                             _vivoCapability.IsKnownModel ? _vivoCapability.ModelName : null,
                             firmware,
                             null));
-                        ApplicationLog.Current?.Info("Vivo", $"遥测首次建立设备身份，固件版本：{firmware}。");
                     }
                 }
             }
         }
-        catch (JsonException ex)
-        {
-            ApplicationLog.Current?.Debug("Vivo", $"遥测 JSON 解析失败：{ex.Message}，原始={jsonStr}。");
+        catch (JsonException) {
         }
     }
     // 注册通知握手：与 OPPO 同源。依次发空载荷帧，耳机应答后即主动推送各 report 帧。
@@ -1189,17 +1107,9 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
             {
                 await link.SendFireAndForgetAsync(command, Array.Empty<byte>(), cancellationToken);
             }
-            catch (Exception exception)
-            {
-                ApplicationLog.Current?.Debug("Vivo", $"注册通知帧 0x{command:X4} 发送失败（可忽略）：{exception.Message}");
+            catch (Exception) {
             }
         }
-        // 仅当 0x0300 握手成功（通道确认为活的 GAIA 通道）时才打印"已启用主动上报"，
-        // 避免死通道上半死不活却误报成功、误导排查。
-        if (_handshakeOk)
-            ApplicationLog.Current?.Info("Vivo", "已发送 vivo 注册通知握手，启用耳机主动上报。");
-        else
-            ApplicationLog.Current?.Info("Vivo", "vivo 注册通知握手未确认（0x0300 握手未成功），主动上报可能不生效。");
     }
     // ---- dszsu: 统一通知处理器管理 ----
     // 注册持久协议订阅，使设备主动状态帧无需等待轮询即可更新业务快照。
@@ -1257,15 +1167,10 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
         var left = payload[1] <= 100 ? (byte?)payload[1] : null;
         var right = payload[2] <= 100 ? (byte?)payload[2] : null;
         var caseP = payload[3] <= 100 ? (byte?)payload[3] : null;
-        ApplicationLog.Current?.Debug("Vivo",
-            $"电量更新：左={left?.ToString() ?? "-"}%，右={right?.ToString() ?? "-"}%，仓={caseP?.ToString() ?? "-"}%，充电位=0x{charging:X2}。");
         State.SetBattery(
             left.HasValue ? new BatteryLevel(left.Value, (charging & 1) != 0) : null,
             right.HasValue ? new BatteryLevel(right.Value, (charging & 2) != 0) : null,
             caseP.HasValue ? new BatteryLevel(caseP.Value, (charging & 4) != 0) : null);
-        ApplicationLog.Current?.Debug(
-            "Vivo",
-            $"电量状态已更新：left={left?.ToString() ?? "-"}，right={right?.ToString() ?? "-"}，case={caseP?.ToString() ?? "-"}，charging=0x{charging:X2}。");
     }
     private void ApplyNoise(ReadOnlySpan<byte> payload)
     {
@@ -1288,7 +1193,6 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
         }
         else
         {
-            ApplicationLog.Current?.Debug("Vivo", $"忽略非法噪声控制回包：{Convert.ToHexString(payload)}。");
             return;
         }
         _noiseMode = mode;
@@ -1297,8 +1201,6 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
         // 缓存设备回读的每模式 reduceModel，SET 时原样回传（不同型号默认档位可能不同）。
         if (mapped is NoiseMode.Off or NoiseMode.NoiseCancellation or NoiseMode.Transparency)
             _reduceModelByMode[mapped] = reduceModel;
-        ApplicationLog.Current?.Debug("Vivo",
-            $"噪声控制更新：mode=0x{mode:X2}({mapped})，reduceModel=0x{reduceModel:X2}。");
         State.SetNoise(new NoiseSnapshot(mapped, null));
     }
     // SET 噪声模式帧(0x0130)的 ACK 回显：直接回显 SET 载荷（v4 格式下为 [mode, 0x03, 0x01]），mode 在首位。
@@ -1307,14 +1209,11 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
     {
         if (payload.Length < 1)
         {
-            ApplicationLog.Current?.Debug("Vivo", $"忽略非法噪声控制 ACK 回包：{FormatBytes(payload)}。");
             return;
         }
         // ACK 回显 SET 帧，mode 在 payload[0]（v4 下 [mode, 0x03, 0x01]）。
         var mode = payload[0];
         var mapped = MapFromVivoMode(mode);
-        ApplicationLog.Current?.Debug("Vivo",
-            $"噪声控制 ACK：mode=0x{mode:X2}({mapped})，payload={FormatBytes(payload)}。");
         State.SetNoise(new NoiseSnapshot(mapped, null));
     }
     // 当前生效降噪模式解析（set_anc_mode 0x010C 系回包）。
@@ -1324,15 +1223,12 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
     {
         if (payload.Length == 0)
         {
-            ApplicationLog.Current?.Debug("Vivo", "忽略非法 ANC 生效模式回包：空。");
             return;
         }
         // 0x010C(set_anc_mode) 诊断系使用经典约定（APK 实锤）：mode 0=关闭 / 1=降噪 / 2=通透，与 0x0130 系字节相反，故单独映射。
         var mode = payload.Length >= 2 ? payload[1] : payload[0];
         var mapped = MapFromAncMode(mode);
         _noiseMode = mode;
-        ApplicationLog.Current?.Debug("Vivo",
-            $"ANC 生效模式更新：mode=0x{mode:X2}({mapped})，payload={Convert.ToHexString(payload)}。");
         State.SetNoise(new NoiseSnapshot(mapped, null));
     }
     // 0x010C(set_anc_mode) 诊断系使用经典约定（APK 实锤）：0=关闭 / 1=降噪 / 2=通透。
@@ -1348,11 +1244,9 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
     {
         if (payload.Length < 2 || payload[1] > 1)
         {
-            ApplicationLog.Current?.Debug("Vivo", $"忽略无效低延迟游戏模式回包：{Convert.ToHexString(payload)}。");
             return false;
         }
         State.SetGame(new GameSnapshot(payload[1] == 1, null));
-        ApplicationLog.Current?.Debug("Vivo", $"低延迟游戏模式已更新：enabled={payload[1] == 1}。");
         return true;
     }
     // 官方回包第二个字节为模式，第三个字节存在时为场景索引。
@@ -1360,7 +1254,6 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
     {
         if (payload.Length < 2)
         {
-            ApplicationLog.Current?.Debug("Vivo", $"忽略无效空间音频回包：{Convert.ToHexString(payload)}。");
             return false;
         }
         var mode = payload[1] switch
@@ -1372,14 +1265,10 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
         };
         if (mode == SpatialAudioMode.Unknown)
         {
-            ApplicationLog.Current?.Debug("Vivo", $"忽略未知空间音频模式：{Convert.ToHexString(payload)}。");
             return false;
         }
         _spatialScene = payload.Length >= 3 ? payload[2] : null;
         State.SetSpatialAudio(new SpatialAudioSnapshot(mode));
-        ApplicationLog.Current?.Debug(
-            "Vivo",
-            $"空间音频状态已更新：mode={mode}，scene={_spatialScene?.ToString() ?? "-"}。");
         return true;
     }
     // 官方回包第二个字节为音效 ID；游戏场景和 DeepX 载荷需要按官方服务规则单独处理。
@@ -1387,7 +1276,6 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
     {
         if (payload.Length < 2)
         {
-            ApplicationLog.Current?.Debug("Vivo", $"忽略无效内置音效回包：{Convert.ToHexString(payload)}。");
             return false;
         }
         var reportedPresetId = payload[1];
@@ -1399,17 +1287,12 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
                 var customName = Encoding.UTF8.GetString(payload.Slice(19, customNameLength));
                 _audioEffectVerified = true;
                 State.SetEqualizer(new EqualizerSnapshot(reportedPresetId, null));
-                ApplicationLog.Current?.Info(
-                    "Vivo",
-                    $"设备返回 DeepX 自定义音效：name={customName}。当前桌面端仅保留其状态，不将其伪装为内置预设。");
                 return true;
             }
-            ApplicationLog.Current?.Debug("Vivo", $"忽略名称长度无效的 DeepX 音效回包：{Convert.ToHexString(payload)}。");
             return false;
         }
         if (!VivoAudioEffectCatalog.TryNormalizeReportedPreset(reportedPresetId, out var presetId))
         {
-            ApplicationLog.Current?.Debug("Vivo", $"忽略未知内置音效回包：{Convert.ToHexString(payload)}。");
             return false;
         }
         var presetKey = VivoAudioEffectCatalog.GetPresetKey(presetId);
@@ -1417,11 +1300,6 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
         if (knownPreset)
             _audioEffectVerified = true;
         State.SetEqualizer(new EqualizerSnapshot(presetId, knownPreset ? presetKey : null));
-        ApplicationLog.Current?.Debug(
-            "Vivo",
-            knownPreset
-                ? $"内置音效状态已更新：reportedId={reportedPresetId}，id={presetId}，preset={presetKey}。"
-                : $"设备返回当前型号不支持的音效：reportedId={reportedPresetId}，id={presetId}，不在内置列表显示。");
         return true;
     }
     private static string FormatBytes(ReadOnlySpan<byte> bytes)
@@ -1551,9 +1429,7 @@ internal sealed class VivoManager : BrandManagerBase, IBrandManager
         _vivoCapability = new VivoDeviceCapability(match?.Model);
         if (match is null)
         {
-            ApplicationLog.Current?.Debug("Vivo", $"型号未命中官方目录：device={identificationName ?? ""}。");
             return;
         }
-        ApplicationLog.Current?.Debug("Vivo", $"型号命中官方目录：device={identificationName ?? ""}，model={match.Model}。");
     }
 }

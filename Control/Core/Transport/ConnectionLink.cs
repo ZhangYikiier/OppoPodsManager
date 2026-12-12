@@ -1,7 +1,6 @@
 ﻿using System.Collections.Concurrent;
 using OppoPodsManager.Communication.Abstractions;
 using OppoPodsManager.Control.Core.Transport;
-using OppoPodsManager.Control.Subsystems.Logging;
 
 namespace OppoPodsManager.Control.Core.Transport;
 
@@ -52,7 +51,6 @@ public sealed class ConnectionLink : ICommandRequester, IAsyncDisposable
 
     public async Task SendAsync(ushort command, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)
     {
-        ApplicationLog.Current?.Debug("Protocol", $"发送数据帧：command=0x{command:X4}，bytes={payload.Length}，payload={FormatPayload(payload.Span)}。");
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!_connection.IsConnected)
             throw new InvalidOperationException("The raw connection is not connected.");
@@ -85,7 +83,6 @@ public sealed class ConnectionLink : ICommandRequester, IAsyncDisposable
         ReadOnlyMemory<byte> payload,
         CancellationToken cancellationToken)
     {
-        ApplicationLog.Current?.Debug("Protocol", $"开始请求：command=0x{command:X4}，response=0x{responseCommand:X4}，bytes={payload.Length}。");
         await _requestGate.WaitAsync(cancellationToken);
         MarkPending(responseCommand, 1);
         try
@@ -102,12 +99,10 @@ public sealed class ConnectionLink : ICommandRequester, IAsyncDisposable
             try
             {
                 var frame = await completion.Task.WaitAsync(timeout.Token);
-                ApplicationLog.Current?.Debug("Protocol", $"收到响应：command=0x{command:X4}，response=0x{responseCommand:X4}，bytes={frame.Payload.Length}。");
                 return frame;
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && !_connectionCancellation.IsCancellationRequested)
             {
-                ApplicationLog.Current?.Error("Protocol", $"响应超时：command=0x{command:X4}，response=0x{responseCommand:X4}。");
                 throw new TimeoutException($"The device did not respond to command 0x{command:X4}.");
             }
         }
@@ -167,8 +162,6 @@ public sealed class ConnectionLink : ICommandRequester, IAsyncDisposable
                     // “注册通知握手后耳机是否真的开始主动上报”，响应帧不重复记录（已有“收到响应”）。
                     if (!_pendingResponses.TryGetValue(frame.Command, out var waiting) || waiting <= 0)
                     {
-                        ApplicationLog.Current?.Debug("Protocol",
-                            $"设备主动推送帧：command=0x{frame.Command:X4}，bytes={frame.Payload.Length}，payload={FormatPayload(frame.Payload.Span)}。");
                     }
 
                     _router.Route(frame);
@@ -209,7 +202,6 @@ public sealed class ConnectionLink : ICommandRequester, IAsyncDisposable
         if (_connectionCancellation.IsCancellationRequested)
             return;
         _connectionCancellation.Cancel();
-        ApplicationLog.Current?.Info("Protocol", "底层连接已断开，正在取消等待中的协议请求。");
         Disconnected?.Invoke(this, EventArgs.Empty);
     }
 }

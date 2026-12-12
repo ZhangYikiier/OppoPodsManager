@@ -5,7 +5,6 @@ using OppoPodsManager.Control.Abstractions;
 using OppoPodsManager.Control.Core.Features;
 using OppoPodsManager.Control.Core.Transport;
 using OppoPodsManager.Control.Core.Models;
-using OppoPodsManager.Control.Subsystems.Logging;
 using OppoPodsManager.Control.Subsystems.Equalizers;
 namespace OppoPodsManager.Control.Brands.Edifier;
 // 漫步者（Edifier）TWS / 头戴耳机会话管理。
@@ -176,9 +175,7 @@ internal sealed class EdifierManager : IBrandManager
             }
             return false;
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Debug("Edifier", $"电量查询失败：{exception.Message}");
+        catch (Exception) {
             return false;
         }
     }
@@ -195,9 +192,7 @@ internal sealed class EdifierManager : IBrandManager
             }
             return false;
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Debug("Edifier", $"降噪查询失败：{exception.Message}");
+        catch (Exception) {
             return false;
         }
     }
@@ -212,9 +207,7 @@ internal sealed class EdifierManager : IBrandManager
             await RefreshNoiseAsync(_link, cancellationToken);
             return true;
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Edifier", $"设置降噪失败：{exception.Message}", exception);
+        catch (Exception) {
             return false;
         }
     }

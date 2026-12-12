@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Controls;
 using OppoPodsManager.Control.Abstractions;
-using OppoPodsManager.Control.Subsystems.Logging;
 using OppoPodsManager.Control.Subsystems.Notifications;
 using OppoPodsManager.Assets.UserSettings;
 using OppoPodsManager.Assets.Localization;
@@ -47,9 +46,7 @@ internal static class ToastManager
 
             Reposition();
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Toast", "Toast 注册/定位失败（已跳过本次重排）。", exception);
+        catch (Exception) {
         }
     }
 
@@ -62,9 +59,7 @@ internal static class ToastManager
             if (_active.Remove(toast))
                 Reposition();
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Toast", "Toast 注销/重排失败（已跳过本次重排）。", exception);
+        catch (Exception) {
         }
     }
 
@@ -122,7 +117,6 @@ public sealed class ToastNotificationService : IDisposable
         // 个性化 → 弹窗设置里的两个开关：只拦"是否弹出"，不影响通知的产生与状态更新。
         if (!IsToastEnabled(request.Kind))
         {
-            ApplicationLog.Current?.Debug("Toast", $"弹窗已关闭，跳过通知：kind={request.Kind}。");
             return;
         }
 
@@ -136,7 +130,6 @@ public sealed class ToastNotificationService : IDisposable
         };
 
         var snapshot = request.Snapshot;
-        ApplicationLog.Current?.Info("Toast", $"渲染设备通知：kind={request.Kind}，type={type}。");
         _ = ShowSnapshotSafeAsync(snapshot, GetDeviceName(snapshot), type, GetDuration(), _settings);
     }
 
@@ -161,9 +154,7 @@ public sealed class ToastNotificationService : IDisposable
         {
             await ToastWindow.ShowSnapshotAsync(snapshot, deviceName, type, durationMs, settings);
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Toast", "显示状态 Toast 失败。", exception);
+        catch (Exception) {
         }
     }
 

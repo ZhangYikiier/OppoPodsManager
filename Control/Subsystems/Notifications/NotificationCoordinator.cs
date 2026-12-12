@@ -1,5 +1,4 @@
-﻿using OppoPodsManager.Control.Subsystems.Logging;
-using OppoPodsManager.Control.Core.Models;
+﻿using OppoPodsManager.Control.Core.Models;
 namespace OppoPodsManager.Control.Subsystems.Notifications;
 // 表示设备状态变化需要显示的桌面通知类型。
 public enum DeviceNotificationKind
@@ -68,9 +67,6 @@ public sealed class NotificationCoordinator : IDisposable
     // 发布已经完成边沿判断的通知请求，并记录通知链路日志。
     private void Raise(BusinessSnapshot snapshot, DeviceNotificationKind kind)
     {
-        ApplicationLog.Current?.Info(
-            "Notification",
-            $"设备通知生成：kind={kind}，revision={snapshot.Revision}。");
         NotificationRaised?.Invoke(this, new DeviceNotificationRequest(snapshot, kind));
     }
     public void Dispose()

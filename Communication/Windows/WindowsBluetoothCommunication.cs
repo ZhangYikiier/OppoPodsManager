@@ -119,9 +119,7 @@ public sealed class WindowsBluetoothDiscovery : IDeviceDiscoveryMonitor
             var eventGeneration = Interlocked.Increment(ref _snapshotGeneration);
             DevicesChanged?.Invoke(this, new DeviceCandidatesChangedEventArgs(snapshot, eventGeneration));
         }
-        catch (Exception exception)
-        {
-            global::OppoPodsManager.Control.Subsystems.Logging.ApplicationLog.Current?.Error("Bluetooth", "Windows 蓝牙设备变化刷新失败。", exception);
+        catch (Exception) {
         }
     }
 }

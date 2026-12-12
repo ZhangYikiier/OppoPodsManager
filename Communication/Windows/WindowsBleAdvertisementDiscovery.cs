@@ -45,10 +45,7 @@ public sealed class WindowsBleAdvertisementDiscovery : IDeviceDiscoveryMonitor
             // 先抛出一次当前快照，确保应用启动时已可见的 AirPods 立刻进入候选。
             RaiseIfChanged();
         }
-        catch (Exception exception)
-        {
-            global::OppoPodsManager.Control.Subsystems.Logging.ApplicationLog.Current?.Debug(
-                "BLE", $"启动 BLE 发现失败：{exception.Message}");
+        catch (Exception) {
         }
     }
 

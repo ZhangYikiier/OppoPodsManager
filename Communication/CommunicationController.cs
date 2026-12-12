@@ -90,9 +90,7 @@ public sealed class CommunicationController : IDisposable
             var generation = Interlocked.Increment(ref _discoveryGeneration);
             DevicesChanged?.Invoke(this, new DeviceCandidatesChangedEventArgs(snapshot, generation));
         }
-        catch (Exception exception)
-        {
-            global::OppoPodsManager.Control.Subsystems.Logging.ApplicationLog.Current?.Error("Discovery", "聚合设备变化失败。", exception);
+        catch (Exception) {
         }
     }
 }

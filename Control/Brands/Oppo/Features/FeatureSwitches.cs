@@ -1,6 +1,5 @@
 ﻿using OppoPodsManager.Control.Brands.Oppo.Models;
 using OppoPodsManager.Control.Core.Models;
-using OppoPodsManager.Control.Subsystems.Logging;
 using OppoPodsManager.Control.Core.Transport;
 
 namespace OppoPodsManager.Control.Brands.Oppo.Features;
@@ -35,9 +34,6 @@ public sealed class FeatureSwitches
         for (var pair = 0; pair < pairCount && dataOffset + 1 < payload.Length; pair++, dataOffset += 2)
             values[payload[dataOffset]] = payload[dataOffset + 1] != 0;
 
-        ApplicationLog.Current?.Debug(
-            "Capability",
-            $"0x810D 功能状态：raw={Convert.ToHexString(payload)}，featureIds={string.Join(',', values.Keys.Select(value => $"0x{value:X2}"))}。");
 
         _state.SetFeatureStates(new FeatureStateSnapshot(values));
         if (GameMode.TryRead(_state.Snapshot().FeatureStates, out var gameMode))
@@ -48,9 +44,6 @@ public sealed class FeatureSwitches
     public static DeviceCapability RefineCapability(DeviceCapability capability, FeatureStateSnapshot states)
     {
         var reported = states.Values.Keys.ToHashSet();
-        ApplicationLog.Current?.Debug(
-            "Capability",
-            $"0x810D 状态回报：reported={string.Join(',', reported.OrderBy(value => value).Select(value => $"0x{value:X2}"))}，显隐保持能力位图与白名单交集。 ");
         return capability;
     }
 
@@ -209,9 +202,6 @@ public sealed class FeatureSwitches
         // 首字节是后续功能对数量，0x05 也是实际查询的功能编号，必须计入数量。
         payload[0] = (byte)features.Count;
         features.CopyTo(payload, 1);
-        ApplicationLog.Current?.Debug(
-            "Capability",
-            $"0x010D 功能查询：count={payload[0]}，featureIds={string.Join(',', features.Select(value => $"0x{value:X2}"))}。");
         return payload;
     }
 

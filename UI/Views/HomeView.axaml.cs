@@ -139,7 +139,6 @@ public partial class HomeView : PageView
 
     private async void RefreshDevices_Click(object? sender, RoutedEventArgs e)
     {
-        Log?.Debug("UI", "用户操作: 刷新多耳机列表");
         if (ControlManager is null)
             return;
 
@@ -155,9 +154,7 @@ public partial class HomeView : PageView
             var devices = await ControlManager.RefreshAvailableDevicesAsync(CancellationToken.None);
             await Dispatcher.UIThread.InvokeAsync(() => ApplyNextDevices(devices));
         }
-        catch (Exception exception)
-        {
-            Log?.Error("UI", $"刷新设备列表失败：{exception.Message}", exception);
+        catch (Exception) {
         }
     }
 
@@ -181,7 +178,6 @@ public partial class HomeView : PageView
             selectedIndex = 0;
         CbDevice.SelectedIndex = selectedIndex;
         _suppressEarbudSelection = false;
-        Log?.Debug("UI", $"设备选择列表已更新：count={_nextDevices.Count}，selected={selectedId ?? ""}。");
     }
 
     private void CbDevice_Changed(object? sender, SelectionChangedEventArgs e)
@@ -191,13 +187,11 @@ public partial class HomeView : PageView
             return;
 
         var selected = _nextDevices[CbDevice.SelectedIndex];
-        Log?.Info("UI", $"用户选择设备：id={selected.Id}，name={selected.DisplayName}。");
         _ = ConnectNextDeviceAsync(selected.Id);
     }
 
     private void Reconnect_Click(object? s, RoutedEventArgs e)
     {
-        Log?.Debug("UI", "用户操作: 点击重连");
         _ = ConnectNextDeviceAsync(null);
     }
 
@@ -217,9 +211,7 @@ public partial class HomeView : PageView
             else
                 await ControlManager.ConnectAsync(deviceId, CancellationToken.None);
         }
-        catch (Exception exception)
-        {
-            Log?.Error("UI", $"连接设备失败：{exception.Message}", exception);
+        catch (Exception) {
         }
     }
 
@@ -369,7 +361,6 @@ public partial class HomeView : PageView
 
     private void SwitchAncMain(NoiseOptionModel opt)
     {
-        Log?.Debug("UI", $"用户操作: ANC 主模式 -> {opt.Key}");
         if (ControlManager?.ActiveManager is null) return;
         _ancMain = opt.Key;
 
@@ -396,7 +387,6 @@ public partial class HomeView : PageView
 
     private void SwitchAncSub(NoiseOptionModel opt)
     {
-        Log?.Debug("UI", $"用户操作: ANC 子级别 -> {opt.Key}");
         if (ControlManager?.ActiveManager is null) return;
         _ancLevel = opt.Key;
         _ancLastSub[_ancMain] = opt.Key;

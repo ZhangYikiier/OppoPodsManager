@@ -26,7 +26,6 @@ global using SukiUI.Enums;
 global using SukiUI.Toasts;
 global using OppoPodsManager.Control.Abstractions;
 global using OppoPodsManager.Control.Subsystems.Desktop;
-global using OppoPodsManager.Control.Subsystems.Logging;
 global using OppoPodsManager.Control.Brands.Oppo.Models;
 global using OppoPodsManager.Control.Core.Models;
 global using OppoPodsManager.Control.Core.Transport;

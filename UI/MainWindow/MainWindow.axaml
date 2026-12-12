@@ -165,10 +165,6 @@
    </ScrollViewer>
 
 
-   <Panel x:Name="LogPanel" IsVisible="False">
-    <views:LogView x:Name="LogView"/>
-   </Panel>
-
    <ScrollViewer x:Name="AboutPanel" Padding="16,12,16,16"
        VerticalScrollBarVisibility="Hidden" IsVisible="False">
     <views:AboutView x:Name="AboutView"/>

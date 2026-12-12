@@ -23,7 +23,6 @@ using EarphoneImageProvider = OppoPodsManager.Assets.VisualAssets.EarphoneImageP
 using EarphoneSlot = OppoPodsManager.Assets.VisualAssets.EarphoneSlot;
 using AncIcons = OppoPodsManager.UI.MainWindow.AncIcons;
 using OppoPodsManager.Assets.Localization;
-using OppoPodsManager.Control.Subsystems.Logging;
 using BackgroundImageManager = OppoPodsManager.Assets.VisualAssets.BackgroundImageManager;
 using DeviceProfileLoader = OppoPodsManager.Assets.Localization.DeviceProfileLoader;
 using AssetHelper = OppoPodsManager.Assets.VisualAssets.AssetHelper;
@@ -90,11 +89,9 @@ public partial class SmallWindow : SukiWindow
     {
         InitializeComponent();
 
-        ApplicationLog.Current?.Debug("UI", "SmallWindow: 打开");
         // 窗口关闭时取消订阅，避免对已关闭窗口的控件操作 + 释放引用
         Closed += (_, _) =>
         {
-            ApplicationLog.Current?.Debug("UI", "SmallWindow: 关闭");
             _isClosed = true;
             if (_frontendState is not null)
                 _frontendState.Changed -= OnNextStateChanged;
@@ -108,7 +105,7 @@ public partial class SmallWindow : SukiWindow
         Deactivated += (_, _) =>
         {
             try { _onDeactivated?.Invoke(); }
-            catch (Exception ex) { ApplicationLog.Current?.Debug("UI", $"SmallWindow Deactivated 回调异常（可忽略）: {ex.Message}"); }
+            catch (Exception) {  }
         };
 
         // 电池图标 path
@@ -200,7 +197,6 @@ public partial class SmallWindow : SukiWindow
             AncCard.IsVisible = false;
         }
         ApplyNextFeatureState(snapshot);
-        ApplicationLog.Current?.Debug("UI", $"小窗已应用快照：revision={snapshot.Revision}，connected={snapshot.IsConnected}。");
     }
 
     // 显示 Next 快照中的电量和充电状态，并按电量阈值给数字上色。
@@ -477,7 +473,6 @@ public partial class SmallWindow : SukiWindow
         Background = Avalonia.Media.Brushes.Transparent;
         if (OperatingSystem.IsWindows())
             BackgroundShaderCode = "vec4 main(vec2 fragCoord) { return vec4(0.0); }";
-        ApplicationLog.Current?.Debug("UI", "SmallWindow: 应用 Acrylic 模糊");
     }
 
     private void ApplyWindowChrome()
@@ -492,14 +487,12 @@ public partial class SmallWindow : SukiWindow
     {
         IsTitleBarVisible = false;
         CustomTitleBar.IsVisible = true;
-        ApplicationLog.Current?.Debug("UI", "SmallWindow: 关闭 Chrome 标题栏 -> true");
     }
 
     private void DisableAdvancedRenderChrome()
     {
         IsTitleBarVisible = true;
         CustomTitleBar.IsVisible = false;
-        ApplicationLog.Current?.Debug("UI", "SmallWindow: 关闭 Chrome 标题栏 -> false");
     }
 
     private void TitleBarDrag_PointerPressed(object? s, Avalonia.Input.PointerPressedEventArgs e)
@@ -507,7 +500,6 @@ public partial class SmallWindow : SukiWindow
 
     private void CustomClose_Click(object? s, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        ApplicationLog.Current?.Debug("UI", "SmallWindow: 点击自定义关闭按钮");
         Close();
     }
 
@@ -576,7 +568,6 @@ public partial class SmallWindow : SukiWindow
         var key = ReadStringSetting("BgCurrent");
         if (ReadBoolSetting("AcrylicBlur", false) || string.IsNullOrWhiteSpace(key) || key == "default" || !System.IO.File.Exists(key))
         {
-            ApplicationLog.Current?.Debug("UI", "SmallWindow: 自定义背景未启用或被 Acrylic 禁用");
             BgImage.Source = null;
             BgImage.IsVisible = false;
             BgTint.IsVisible = false;
@@ -647,7 +638,9 @@ public partial class SmallWindow : SukiWindow
             CornerRadius = new CornerRadius(9),
             Background = AppPalette.BrushCircleStrokeInactive,
             Padding = new Thickness(2),
-            HorizontalAlignment = HorizontalAlignment.Center
+            // 小窗宽度固定 300，主模式 3 项（降噪/通透/关闭）在 Center 下会整体溢出被裁掉右侧，
+            // 改成 Stretch 让胶囊始终收进可视区，段按钮再均分宽度。
+            HorizontalAlignment = HorizontalAlignment.Stretch
         };
         var segmentGrid = new UniformGrid { Columns = Math.Max(1, _ancOptions.Count) };
         capsule.Child = segmentGrid;
@@ -666,7 +659,8 @@ public partial class SmallWindow : SukiWindow
             foreach (var child in opt.Children) _ancChildToMain[child.Key] = opt.Key;
         }
 
-        AncMainRow.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        // 用 Star 而不是 Auto：Auto 只按内容撑宽，内容超宽时整列会溢出窗口被裁掉。
+        AncMainRow.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
         AncMainRow.Children.Add(capsule);
     }
 
@@ -766,7 +760,7 @@ public partial class SmallWindow : SukiWindow
         var content = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 4,
+            Spacing = 3,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
         };
@@ -777,7 +771,7 @@ public partial class SmallWindow : SukiWindow
         {
             Content = content, Tag = opt,
             Background = Brushes.Transparent, BorderThickness = new Thickness(0),
-            Padding = new Thickness(12, 0), Height = height, Focusable = false,
+            Padding = new Thickness(6, 0), Height = height, Focusable = false,
             Cursor = new Cursor(StandardCursorType.Hand),
             Foreground = AppPalette.BrushGray,
             HorizontalContentAlignment = HorizontalAlignment.Center
@@ -825,7 +819,6 @@ public partial class SmallWindow : SukiWindow
             AncSubRow.IsVisible = true;
             var target = opt.Children.Any(c => c.Key == _ancLevel) ? _ancLevel : opt.Children[0].Key;
             _ancLevel = target;
-            ApplicationLog.Current?.Debug("UI", $"SmallWindow: ANC 主模式 -> {opt.Key}, 下发子模式 {target}");
             // 对齐 main 分支：容器型（降噪）下发子模式位，而非父码 01 01 02（不被欢律使用且会回弹）。
             _ = SetNextAncAsync(target, "ANC 主模式");
         }
@@ -833,7 +826,6 @@ public partial class SmallWindow : SukiWindow
         {
             AncSubRow.IsVisible = false;
             _ancLevel = "";
-            ApplicationLog.Current?.Debug("UI", $"SmallWindow: ANC 主模式 -> {opt.Key}");
             _ = SetNextAncAsync(opt.Key, "ANC 主模式");
         }
         HighlightAnc();
@@ -844,7 +836,6 @@ public partial class SmallWindow : SukiWindow
         if (_frontendState?.Snapshot.IsConnected != true) return;
         _ancLevel = opt.Key;
         _ancUserSetAt = DateTime.Now;
-        ApplicationLog.Current?.Debug("UI", $"SmallWindow: ANC 子模式 -> {opt.Key}");
         _ = SetNextAncAsync(opt.Key, "ANC 子模式");
         HighlightAnc();
     }

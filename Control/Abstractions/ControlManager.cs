@@ -1,7 +1,6 @@
 ﻿using OppoPodsManager.Communication.Abstractions;
 using OppoPodsManager.Control.Core.Models;
 using OppoPodsManager.Control.Core.Features;
-using OppoPodsManager.Control.Subsystems.Logging;
 using OppoPodsManager.Assets.UserSettings;
 namespace OppoPodsManager.Control.Abstractions;
 // 协调当前品牌管理器，并把设备状态桥接到前端状态容器。
@@ -69,9 +68,7 @@ public sealed class ControlManager : IAsyncDisposable
             await ApplyPlansAsync(args.Plans, CancellationToken.None, args.Generation);
             SignalReconnect("蓝牙设备列表变化");
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Discovery", "处理蓝牙设备变化失败。", exception);
+        catch (Exception) {
         }
     }
     private async Task ApplyPlansAsync(
@@ -128,7 +125,6 @@ public sealed class ControlManager : IAsyncDisposable
         AvailableDevicesChanged?.Invoke(this, new DeviceOptionsChangedEventArgs(options));
         if (removedActiveId is not null)
         {
-            ApplicationLog.Current?.Info("Discovery", $"当前设备已从蓝牙设备列表移除：id={removedActiveId}。");
             await ClearActiveManagerAsync();
             DeviceConnectionPlan? replacement;
             lock (_availableDevicesLock)
@@ -151,7 +147,6 @@ public sealed class ControlManager : IAsyncDisposable
             if (_reconnectWake.CurrentCount == 0)
             {
                 _reconnectWake.Release();
-                ApplicationLog.Current?.Debug("Control", $"已投递自动连接信号：reason={reason}。");
             }
         }
         catch (SemaphoreFullException)
@@ -174,8 +169,6 @@ public sealed class ControlManager : IAsyncDisposable
                 if (ActiveManager is { } manager && IsSessionDead(manager))
                 {
                     var deadDeviceId = _activeDeviceId;
-                    ApplicationLog.Current?.Info("Control",
-                        $"会话看门狗：活动会话长时间无协议响应，已拆除并触发重新探测。device={deadDeviceId}，manager={manager.GetType().Name}。");
                     await ClearActiveManagerAsync();
                     if (deadDeviceId is not null)
                         ClearProbeFailures(deadDeviceId);
@@ -193,9 +186,7 @@ public sealed class ControlManager : IAsyncDisposable
         catch (OperationCanceledException) when (_lifetimeCancellation.IsCancellationRequested)
         {
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Control", "自动连接循环异常终止。", exception);
+        catch (Exception) {
         }
     }
 
@@ -244,9 +235,6 @@ public sealed class ControlManager : IAsyncDisposable
             {
                 // 信息不完整时不锁定品牌和 ServiceId，把全部候选品牌交给连接层逐个尝试；
                 // 自动连接/确认阶段会跳过此类设备，等配对完成后 DisplayName 变为真实名称再正常解析。
-                ApplicationLog.Current?.Debug(
-                    "Discovery",
-                    $"设备信息不完整（配对/连接进行中），暂不锁定品牌：device={plan.Candidate.DisplayName}，候选={string.Join(',', candidateBrands)}，缓存服务数={plan.Candidate.ServiceIds.Count}。");
                 resolved.Add(plan with
                 {
                     Brand = "",
@@ -258,9 +246,6 @@ public sealed class ControlManager : IAsyncDisposable
             else
             {
                 var first = factories[0];
-                ApplicationLog.Current?.Debug(
-                    "Discovery",
-                    $"设备连接候选：device={plan.Candidate.DisplayName}，优先品牌={first.Brand}，顺序={string.Join(',', candidateBrands)}，缓存服务数={plan.Candidate.ServiceIds.Count}。");
                 resolved.Add(plan with
                 {
                     Brand = first.Brand,
@@ -385,7 +370,6 @@ public sealed class ControlManager : IAsyncDisposable
                     var remaining = budgetDeadline - Environment.TickCount64;
                     if (remaining <= 0)
                     {
-                        ApplicationLog.Current?.Info("Discovery", $"品牌探测预算耗尽（{ProbeBudgetMs / 1000}s），本轮确认终止：device={plan.Candidate.DisplayName}。");
                         return;
                     }
                     var candidatePlan = plan with
@@ -407,7 +391,6 @@ public sealed class ControlManager : IAsyncDisposable
                     IRawConnection? connection = null;
                     try
                     {
-                        ApplicationLog.Current?.Debug("Discovery", $"确认设备协议：device={plan.Candidate.DisplayName}，brand={factory.Brand}，service={factory.ServiceId}。");
                         using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                         attemptCts.CancelAfter(TimeSpan.FromMilliseconds(remaining));
                         connection = await scanner.OpenAsync(candidatePlan, attemptCts.Token);
@@ -422,13 +405,11 @@ public sealed class ControlManager : IAsyncDisposable
                             _activeDeviceId = candidatePlan.Candidate.StableId;
                             MarkConfirmed(candidatePlan);
                             await SelectManagerAsync(manager);
-                            ApplicationLog.Current?.Info("Discovery", $"已确认并直接接入设备会话：device={plan.Candidate.DisplayName}，brand={factory.Brand}。");
                             return;
                         }
                         await manager.DisposeAsync();
                         manager = null;
                         MarkConfirmed(candidatePlan);
-                        ApplicationLog.Current?.Info("Discovery", $"已确认设备协议：device={plan.Candidate.DisplayName}，brand={factory.Brand}。");
                         return;
                     }
                     catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -438,26 +419,21 @@ public sealed class ControlManager : IAsyncDisposable
                     catch (OperationCanceledException)
                     {
                         // 探测预算超时（内部 token 触发而外部未取消）：终止本轮，不记品牌负结果。
-                        ApplicationLog.Current?.Info("Discovery", $"品牌探测预算耗尽：device={plan.Candidate.DisplayName}，brand={factory.Brand}。");
                         if (manager is not null)
                             await manager.DisposeAsync();
                         else if (connection is not null)
                             await connection.DisposeAsync();
                         return;
                     }
-                    catch (BluetoothConnectException exception)
-                    {
+                    catch (BluetoothConnectException) {
                         // 设备暂不可达属瞬态问题（未真正连上 Windows/在范围外）：不记品牌负结果，
                         // 避免设备恢复后被缓存跳过；本轮继续尝试下一品牌。
-                        ApplicationLog.Current?.Debug("Discovery", $"设备协议确认失败（设备暂不可达）：device={plan.Candidate.DisplayName}，brand={factory.Brand}，reason={exception.Message}。");
                         if (manager is not null)
                             await manager.DisposeAsync();
                         else if (connection is not null)
                             await connection.DisposeAsync();
                     }
-                    catch (Exception exception)
-                    {
-                        ApplicationLog.Current?.Debug("Discovery", $"设备协议确认失败：device={plan.Candidate.DisplayName}，brand={factory.Brand}，reason={exception.Message}。");
+                    catch (Exception) {
                         if (manager is not null)
                             await manager.DisposeAsync();
                         else if (connection is not null)
@@ -484,11 +460,9 @@ public sealed class ControlManager : IAsyncDisposable
         var manager = _activeManager;
         if (manager is null)
         {
-            ApplicationLog.Current?.Debug("Control", "手动型号应用跳过：当前没有活动设备会话。");
             return false;
         }
         manager.SetManualModel(modelName);
-        ApplicationLog.Current?.Info("Control", $"已应用手动型号：{modelName ?? "自动识别"}。");
         return true;
     }
     // 扫描可通信的耳机，并仅向界面返回显示和选择所需的信息。
@@ -503,19 +477,15 @@ public sealed class ControlManager : IAsyncDisposable
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            ApplicationLog.Current?.Info("Discovery", "设备扫描已取消。");
             throw;
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Discovery", "扫描可用设备失败。", exception);
+        catch (Exception) {
             return [];
         }
     }
     // 按界面选择的稳定标识建立对应耳机的会话。
     public async Task<bool> ConnectAsync(string deviceId, CancellationToken cancellationToken)
     {
-        ApplicationLog.Current?.Info("Control", $"请求连接设备：id={deviceId}。");
         lock (_availableDevicesLock)
             _manualDisconnectDeviceId = null;
         using var request = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -536,24 +506,19 @@ public sealed class ControlManager : IAsyncDisposable
             }
             if (plan is null)
             {
-                ApplicationLog.Current?.Error("Control", $"连接设备失败：找不到扫描计划。id={deviceId}");
                 return false;
             }
             return await ConnectPlanAsync(plan, requestToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            ApplicationLog.Current?.Info("Control", $"连接设备已取消：id={deviceId}。");
             throw;
         }
         catch (OperationCanceledException)
         {
-            ApplicationLog.Current?.Debug("Control", $"连接请求被更新的设备选择替换：id={deviceId}。");
             return false;
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Control", $"连接设备失败：id={deviceId}。", exception);
+        catch (Exception) {
             return false;
         }
         finally
@@ -569,7 +534,6 @@ public sealed class ControlManager : IAsyncDisposable
             return false;
         try
         {
-            ApplicationLog.Current?.Info("Control", "请求自动连接首个可用设备。");
             if (ActiveManager is not null)
                 return true;
             var devices = await RefreshAvailableDevicesAsync(cancellationToken);
@@ -581,7 +545,6 @@ public sealed class ControlManager : IAsyncDisposable
                     && _managerFactories.ContainsKey(candidate.Brand));
             if (plan is null || ActiveManager is not null)
             {
-                ApplicationLog.Current?.Info("Control", $"自动连接结束：可用设备={devices.Count}，已支持设备={plan is not null}，已有会话={ActiveManager is not null}。");
                 if (plan is null)
                     await ClearActiveManagerAsync();
                 return false;
@@ -592,8 +555,7 @@ public sealed class ControlManager : IAsyncDisposable
         {
             return false;
         }
-        catch (Exception exception)
-        {
+        catch (Exception) {
             // 单次连接失败（典型：耳机被另一台设备占着 SPP 通道 / 未配对导致经典 SDP 未缓存，
             // RFCOMM 服务暂时不可用）必须**在本方法内**消化掉，否则有两个后果：
             //   ① 该异常在向上冒泡时没有人 catch，VS Code 调试器会判为「未处理异常」并中断，
@@ -601,10 +563,6 @@ public sealed class ControlManager : IAsyncDisposable
             //   ② 冒泡到自动连接循环的外层 catch（本类 196 行）会让**整个循环终止**，
             //      此后设备再变化也不会自动重连，只能手动点重连。
             // 记日志后返回 false，让下一轮信号（设备变化 / 看门狗 / 用户操作）自然重试。
-            ApplicationLog.Current?.Error(
-                "Control",
-                $"自动连接失败（保留自动连接循环，等待下一轮信号重试）：{exception.Message}",
-                exception);
             return false;
         }
         finally
@@ -624,17 +582,14 @@ public sealed class ControlManager : IAsyncDisposable
             await _activeManager.DisposeAsync();
         }
         _activeManager = manager;
-        ApplicationLog.Current?.Info("Control", $"已切换到 {manager.Capability.ModelName} 会话。");
         manager.StateChanged += OnStateChanged;
         manager.SetInteractivePolling(_frontendState.HasInteractiveSurface);
         _frontendState.Publish(manager.Snapshot);
     }
     public async Task DisconnectAsync()
     {
-        ApplicationLog.Current?.Info("Control", "请求断开当前设备会话。");
         if (_activeManager is null)
         {
-            ApplicationLog.Current?.Debug("Control", "断开跳过：当前没有活动会话。");
             return;
         }
         try { _selectionCancellation?.Cancel(); } catch { }
@@ -665,7 +620,6 @@ public sealed class ControlManager : IAsyncDisposable
         if (!hidden.Add(address))
             return false;
         _settings.SetHiddenMultiDevices(hidden);
-        ApplicationLog.Current?.Info("MultiDevice", $"已隐藏多设备：address={address}。");
         return true;
     }
     // 清除所有本地隐藏设备策略，恢复完整多设备列表。
@@ -674,7 +628,6 @@ public sealed class ControlManager : IAsyncDisposable
         if (_settings is null)
             return;
         _settings.SetHiddenMultiDevices([]);
-        ApplicationLog.Current?.Info("MultiDevice", "已恢复全部隐藏多设备。");
     }
     // 返回隐藏设备数量，供窗口更新恢复按钮状态。
     public int GetHiddenMultiDeviceCount()
@@ -686,7 +639,6 @@ public sealed class ControlManager : IAsyncDisposable
         var factories = GetCandidateFactories(plan, ignoreProbeFailures: true);
         if (factories.Count == 0)
         {
-            ApplicationLog.Current?.Info("Control", $"跳过没有可用品牌协议的设备：device={plan.Candidate.DisplayName}。");
             await ClearActiveManagerAsync();
             return false;
         }
@@ -718,7 +670,6 @@ public sealed class ControlManager : IAsyncDisposable
                     var remaining = budgetDeadline - Environment.TickCount64;
                     if (remaining <= 0)
                     {
-                        ApplicationLog.Current?.Info("Control", $"品牌探测预算耗尽（{ProbeBudgetMs / 1000}s），本轮连接终止：device={plan.Candidate.DisplayName}。");
                         return false;
                     }
                     var attemptPlan = candidatePlan with
@@ -729,7 +680,6 @@ public sealed class ControlManager : IAsyncDisposable
                     IRawConnection? connection = null;
                     try
                     {
-                        ApplicationLog.Current?.Info("Control", $"正在打开 {plan.Candidate.DisplayName} 的 {factory.Brand} 会话：service={factory.ServiceId}，allowBare={allowBare}。");
                         using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                         attemptCts.CancelAfter(TimeSpan.FromMilliseconds(remaining));
                         connection = await scanner.OpenAsync(attemptPlan, attemptCts.Token);
@@ -747,18 +697,14 @@ public sealed class ControlManager : IAsyncDisposable
                     catch (OperationCanceledException)
                     {
                         // 探测预算超时（内部 token 触发而外部未取消）：终止本轮，不记品牌负结果。
-                        ApplicationLog.Current?.Info("Control", $"品牌探测预算耗尽：device={plan.Candidate.DisplayName}，brand={factory.Brand}。");
                         if (manager is not null)
                             await manager.DisposeAsync();
                         else if (connection is not null)
                             await connection.DisposeAsync();
                         return false;
                     }
-                    catch (ChannelUnusableException ex) when (allowBare)
-                    {
+                    catch (ChannelUnusableException) when (allowBare) {
                         // 死通道：放弃裸通道兜底，仅用端口 0 重试。
-                        ApplicationLog.Current?.Info("Control",
-                            $"通道不可用，强制端口 0 重试：device={plan.Candidate.DisplayName}，brand={factory.Brand}，reason={ex.Message}。");
                         if (manager is not null)
                             await manager.DisposeAsync();
                         else if (connection is not null)
@@ -774,17 +720,13 @@ public sealed class ControlManager : IAsyncDisposable
                         var hint = ex.WsaError is 10060 or 10061 or 10064 or 10065
                             ? $"耳机暂不可达（WSA {ex.WsaError} {BluetoothConnectException.DescribeWsa(ex.WsaError ?? 0)}），可能未真正连上 Windows 或在范围外；设备重新连接后将自动重试。"
                             : $"RFCOMM 连接失败（WSA {ex.WsaError}）。";
-                        ApplicationLog.Current?.Info("Control",
-                            $"{hint} device={plan.Candidate.DisplayName}，brand={factory.Brand}。");
                         if (manager is not null)
                             await manager.DisposeAsync();
                         else if (connection is not null)
                             await connection.DisposeAsync();
                         break;
                     }
-                    catch (Exception exception)
-                    {
-                        ApplicationLog.Current?.Debug("Control", $"连接尝试失败：device={plan.Candidate.DisplayName}，brand={factory.Brand}，reason={exception.Message}。");
+                    catch (Exception) {
                         if (manager is not null)
                             await manager.DisposeAsync();
                         else if (connection is not null)
@@ -795,7 +737,6 @@ public sealed class ControlManager : IAsyncDisposable
                     }
                 }
             }
-            ApplicationLog.Current?.Error("Control", $"连接设备失败：所有品牌协议均未通过验证。device={plan.Candidate.DisplayName}。");
             return false;
         }
         finally
@@ -868,20 +809,17 @@ public sealed class ControlManager : IAsyncDisposable
     }
     private void OnStateChanged(object? sender, BusinessSnapshot snapshot)
     {
-        ApplicationLog.Current?.Debug("Control", $"收到设备状态：revision={snapshot.Revision}，connected={snapshot.IsConnected}。");
         if (ReferenceEquals(sender, _activeManager))
         {
             _frontendState.Publish(snapshot);
             if (!snapshot.IsConnected)
             {
-                ApplicationLog.Current?.Info("Control", "活动品牌后端报告连接已断开，开始清理当前会话。");
                 _ = ClearActiveManagerAsync(sender as IBrandManager);
             }
         }
     }
     private void OnInteractivePollingChanged(object? sender, bool enabled)
     {
-        ApplicationLog.Current?.Info("Polling", $"交互轮询开关变化：enabled={enabled}。");
         _activeManager?.SetInteractivePolling(enabled);
     }
 }

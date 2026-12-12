@@ -8,7 +8,6 @@ using OppoPodsManager.Control.Core.Features;
 using OppoPodsManager.Control.Core.Models;
 using OppoPodsManager.Control.Core.Transport;
 using OppoPodsManager.Control.Subsystems.Equalizers;
-using OppoPodsManager.Control.Subsystems.Logging;
 using OppoPodsManager.Communication.Abstractions;
 
 namespace OppoPodsManager.Control.Brands.Xiaomi;
@@ -109,7 +108,6 @@ public sealed class XiaomiManager : BrandManagerBase, IBrandManager
         if (authenticated)
             await _config.TrySendAuthResultAsync(link, cancellationToken);
 
-        ApplicationLog.Current?.Info("Xiaomi", $"已建立 RFCOMM 会话：{deviceName}，开始尝试读取电量。");
         try
         {
             var response = await link.RequestAsync(
@@ -130,18 +128,12 @@ public sealed class XiaomiManager : BrandManagerBase, IBrandManager
                     new BatteryLevel(Clamp(p[4]), false),
                     right.HasValue ? new BatteryLevel(right.Value, false) : null,
                     caseLevel.HasValue ? new BatteryLevel(caseLevel.Value, false) : null);
-                ApplicationLog.Current?.Info("Xiaomi",
-                    $"电量读取成功：L={p[4]} R={right?.ToString() ?? "-"} C={caseLevel?.ToString() ?? "-"}。");
             }
             else
             {
-                ApplicationLog.Current?.Info("Xiaomi",
-                    "电量请求未收到有效响应（命令通道可能无需认证，或帧/响应格式待真机校准）。");
             }
         }
-        catch (Exception ex)
-        {
-            ApplicationLog.Current?.Error("Xiaomi", $"电量读取失败：{ex.Message}", ex);
+        catch (Exception) {
         }
 
         // 会话握手验证：电量查询没有收到过“匹配命令字的应答” = 死通道（其它品牌设备的裸通道会发
@@ -213,37 +205,23 @@ public sealed class XiaomiManager : BrandManagerBase, IBrandManager
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                ApplicationLog.Current?.Info(
-                    "Xiaomi",
-                    $"认证探测 {AuthProbeTimeout.TotalMilliseconds:F0}ms 内无应答：{deviceName}，按「该机型不要求认证」继续。");
                 return false;
             }
 
             if (!XiaomiAuth.TryParseAuthCheckResponse(frame.Payload.Span, out var versionResponse, out var result))
             {
-                ApplicationLog.Current?.Info(
-                    "Xiaomi",
-                    $"认证应答长度不符（{frame.Payload.Length} 字节），跳过校验：{deviceName}。");
                 return false;
             }
 
             if (XiaomiAuth.VerifyAuthResponse(random, result))
             {
-                ApplicationLog.Current?.Info(
-                    "Xiaomi",
-                    $"认证通过（应答版本 0x{versionResponse:X2}）：{deviceName}。");
                 return true;
             }
 
             // 认证失败不阻断会话：电量等命令可能仍可用，真实不可用的表现会在后续读取上体现。
-            ApplicationLog.Current?.Error(
-                "Xiaomi",
-                $"认证失败：设备应答与本地计算值不符（应答版本 0x{versionResponse:X2}）：{deviceName}。后续命令可能被拒绝。");
             return false;
         }
-        catch (Exception ex)
-        {
-            ApplicationLog.Current?.Error("Xiaomi", $"认证探测异常，已跳过：{ex.Message}", ex);
+        catch (Exception) {
             return false;
         }
         finally
@@ -298,8 +276,6 @@ public sealed class XiaomiManager : BrandManagerBase, IBrandManager
             enabled ? (byte)0x01 : (byte)0x00,
             cancellationToken);
 
-        ApplicationLog.Current?.Info("Xiaomi",
-            $"设置游戏模式（低延迟）：enabled={enabled}，收到应答={acked}。");
 
         // 小米写命令是否回 ack 尚未确认，故无论是否收到都按操作值更新 UI ——
         // 否则设备不回 ack 时界面会永远卡在旧值、用户无法继续操作。

@@ -21,9 +21,12 @@
         <TextBlock Text="OPPO Pods Manager" FontSize="23" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,0,0,6"
           Foreground="{DynamicResource SukiText}"/>
         <TextBlock x:Name="VersionText" FontSize="16" HorizontalAlignment="Center" Opacity="0.55" Margin="0,0,0,6"/>
+        <TextBlock Text="社区修复版 · 已修复开机自启静默启动"
+          FontSize="12" HorizontalAlignment="Center" Opacity="0.5" Margin="0,0,0,6"
+          Foreground="{DynamicResource SukiText}"/>
         <Button FontSize="13" HorizontalAlignment="Center" Margin="0,0,0,18" Padding="4,2"
           Background="Transparent" BorderThickness="0" Opacity="0.72"
-          Click="OpenUrl_Click" Tag="https://github.com/Zhaoyi-ya/OppoPodsManager">GitHub</Button>
+          Click="OpenUrl_Click" Tag="https://github.com/ZhangYikiier/OppoPodsManager">GitHub</Button>
         <TextBlock Text="{l10n:Translate About_Acknowledgments}" FontSize="19" HorizontalAlignment="Center" Margin="0,0,0,10"
           Foreground="{DynamicResource SukiText}"/>
         <TextBlock Text="{l10n:Translate About_ProtocolReverseEngineering}" FontSize="14" FontWeight="SemiBold"

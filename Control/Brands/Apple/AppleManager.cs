@@ -5,7 +5,6 @@ using OppoPodsManager.Control.Abstractions;
 using OppoPodsManager.Control.Core.Features;
 using OppoPodsManager.Control.Core.Models;
 using OppoPodsManager.Control.Subsystems.Equalizers;
-using OppoPodsManager.Control.Subsystems.Logging;
 
 namespace OppoPodsManager.Control.Brands.Apple;
 

@@ -1,5 +1,4 @@
 ﻿
-using OppoPodsManager.Control.Subsystems.Logging;
 using OppoPodsManager.Control.Core.Transport;
 namespace OppoPodsManager.Control.Brands.Oppo.Managers;
 // 读取设备动态命令能力，用于收敛型号静态能力表。
@@ -19,9 +18,6 @@ public sealed class CapabilityReader
             Array.Empty<byte>(),
             cancellationToken);
         var result = CapabilityBitmap.Parse(response.Payload.Span, _commandMap);
-        ApplicationLog.Current?.Debug(
-            "Capability",
-            $"0x8100 能力响应：raw={Convert.ToHexString(response.Payload.Span)}，bitmap={Convert.ToHexString(result.RawBitmap.Span)}，bits={CapabilityBitmap.FormatBits(result.RawBitmap.Span)}，always={string.Join(',', _commandMap.AlwaysSupportedCommands.OrderBy(command => command).Select(command => $"0x{command:X4}"))}，commands={string.Join(',', result.SupportedCommands.OrderBy(command => command).Select(command => $"0x{command:X4}"))}。");
         return result;
     }
     // 能力位图读取失败时仍保留官方定义的常驻命令。

@@ -1,7 +1,6 @@
 ﻿using System.Text;
 using OppoPodsManager.Control.Brands.Oppo.Models;
 using OppoPodsManager.Control.Core.Models;
-using OppoPodsManager.Control.Subsystems.Logging;
 using OppoPodsManager.Control.Core.Transport;
 
 namespace OppoPodsManager.Control.Brands.Oppo.Managers;
@@ -42,7 +41,6 @@ public sealed class DeviceInfoManager
 
     public void ApplyFirmware(ReadOnlySpan<byte> payload)
     {
-        ApplicationLog.Current?.Debug("DeviceInfo", $"解析固件版本响应：bytes={payload.Length}。");
         var current = _state.Snapshot().Identity;
         if (current is null || payload.Length < 3 || payload[0] != 0)
             return;
@@ -52,7 +50,6 @@ public sealed class DeviceInfoManager
             firmware = FormatFirmware(firmware);
         if (!string.IsNullOrEmpty(firmware))
         {
-            ApplicationLog.Current?.Info("DeviceInfo", $"固件版本解析完成：version={firmware}。");
             _state.SetIdentity(current with { FirmwareVersion = firmware });
         }
     }

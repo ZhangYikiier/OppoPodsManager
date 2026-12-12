@@ -77,9 +77,7 @@ public sealed class LinuxBluetoothDiscovery : IDeviceDiscoveryMonitor
             {
                 return;
             }
-            catch (Exception exception)
-            {
-                global::OppoPodsManager.Control.Subsystems.Logging.ApplicationLog.Current?.Error("Bluetooth", "Linux 设备监听失败。", exception);
+            catch (Exception) {
             }
 
             try { await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken); }

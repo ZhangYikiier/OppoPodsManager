@@ -1,5 +1,4 @@
 ﻿using System.Collections.Concurrent;
-using OppoPodsManager.Control.Subsystems.Logging;
 using OppoPodsManager.Control.Core.Transport;
 namespace OppoPodsManager.Control.Brands.Oppo.Managers;
 // 管理设备通知能力查询、注册和事件的新鲜度记录。
@@ -50,7 +49,6 @@ public sealed class Notifier : IDisposable
     // 优先尝试批量注册，不支持时自动降级为逐事件注册。
     public async Task InitializeAsync(CancellationToken cancellationToken)
     {
-        ApplicationLog.Current?.Info("Notifier", $"开始通知初始化：batch={_supportsBatchRegistration}。");
         var capabilities = await RequestAsync(
             CommandId.NotificationCapabilities,
             CommandId.NotificationCapabilitiesResponse,
@@ -60,16 +58,13 @@ public sealed class Notifier : IDisposable
         // 官方会把通知能力响应中返回的完整事件集合交给注册逻辑；
         // 当前 UI 尚未消费的事件也必须注册并通过 NotificationReceived 保留，不能在这里丢弃。
         var requestedEvents = supportedEvents.OrderBy(eventId => eventId).ToArray();
-        ApplicationLog.Current?.Debug("Notifier", $"通知能力：supported=[{string.Join(",", supportedEvents)}]，requested=[{string.Join(",", requestedEvents)}]。");
         if (requestedEvents.Length == 0)
         {
-            ApplicationLog.Current?.Info("Notifier", "设备没有可注册的目标通知事件。");
             return;
         }
         if (_supportsBatchRegistration && await TryRegisterBatchAsync(requestedEvents, cancellationToken))
         {
             RegisteredEvents = new HashSet<byte>(requestedEvents);
-            ApplicationLog.Current?.Info("Notifier", $"批量通知注册成功：events=[{string.Join(",", RegisteredEvents)}]。");
             return;
         }
         var registered = new HashSet<byte>();
@@ -84,14 +79,12 @@ public sealed class Notifier : IDisposable
                     cancellationToken);
                 if (IsSuccess(response.Payload.Span))
                     registered.Add(eventId);
-                ApplicationLog.Current?.Debug("Notifier", $"单事件通知注册：event={eventId}，success={registered.Contains(eventId)}。");
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
             }
         }
         RegisteredEvents = registered;
-        ApplicationLog.Current?.Info("Notifier", $"通知初始化完成：registered=[{string.Join(",", RegisteredEvents)}]。");
     }
     public void Dispose()
     {
@@ -121,12 +114,9 @@ public sealed class Notifier : IDisposable
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            ApplicationLog.Current?.Debug("Notifier", "批量通知注册超时，降级为逐事件注册。");
             return false;
         }
-        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
-        {
-            ApplicationLog.Current?.Error("Notifier", "批量通知注册失败，降级为逐事件注册。", exception);
+        catch (Exception) when (!cancellationToken.IsCancellationRequested) {
             return false;
         }
     }
@@ -143,7 +133,6 @@ public sealed class Notifier : IDisposable
     // 0x8202 注册事件响应为 [status][eventId][eventData...]
     private void ReceiveNotification(ProtocolFrame frame)
     {
-        ApplicationLog.Current?.Debug("Notifier", $"收到通知帧：command=0x{frame.Command:X4}，bytes={frame.Payload.Length}。");
         var payload = frame.Payload.Span;
         if (frame.Command == CommandId.NotificationEventResponse)
         {
@@ -160,9 +149,6 @@ public sealed class Notifier : IDisposable
     // 转发官方 0x0504 EQ 主动上报，不把协议帧解析职责泄漏到界面层。
     private void ReceiveEqualizerChanged(ProtocolFrame frame)
     {
-        ApplicationLog.Current?.Debug(
-            "Notifier",
-            $"收到 EQ 变化主动上报：command=0x{frame.Command:X4}，bytes={frame.Payload.Length}。");
         var handlers = EqualizerChanged;
         if (handlers is null)
             return;
@@ -173,9 +159,7 @@ public sealed class Notifier : IDisposable
             {
                 handler(this, notification);
             }
-            catch (Exception exception)
-            {
-                ApplicationLog.Current?.Error("Notifier", "EQ 变化通知处理器异常。", exception);
+            catch (Exception) {
             }
         }
     }
@@ -183,7 +167,6 @@ public sealed class Notifier : IDisposable
     private void Publish(byte eventId, ReadOnlyMemory<byte> data)
     {
         _lastEvents[eventId] = DateTimeOffset.UtcNow;
-        ApplicationLog.Current?.Debug("Notifier", $"发布设备通知：event={eventId}，bytes={data.Length}，handlers={NotificationReceived?.GetInvocationList().Length ?? 0}。");
         var handlers = NotificationReceived;
         if (handlers is null)
             return;

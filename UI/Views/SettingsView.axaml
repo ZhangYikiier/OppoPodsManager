@@ -56,15 +56,6 @@
     <TextBlock Text="{l10n:Translate Settings_Tools}" FontSize="14"
        Foreground="{DynamicResource SukiText}" Opacity="0.8"/>
     <WrapPanel Orientation="Horizontal" Margin="0,0,0,-8">
-     <Button x:Name="BtnCheckUpdate" Content="{l10n:Translate Settings_GetUpdate}"
-         Height="32" FontSize="13" Padding="16,0" Margin="0,0,8,8"
-         Click="BtnCheckUpdate_Click" Classes="TextPanelButton"/>
-     <Button x:Name="BtnFeedback" Content="{l10n:Translate Settings_Feedback}"
-         Height="32" FontSize="13" Padding="16,0" Margin="0,0,8,8"
-         Click="BtnFeedback_Click" Classes="TextPanelButton"/>
-     <Button x:Name="BtnViewLog" Content="{l10n:Translate Settings_ViewLog}"
-         Height="32" FontSize="13" Padding="16,0" Margin="0,0,8,8"
-         Click="BtnViewLog_Click" Classes="TextPanelButton"/>
      <Button x:Name="BtnRestoreHiddenDevices" Content="{l10n:Translate Settings_RestoreHiddenDevices}"
          Height="32" FontSize="13" Padding="16,0" Margin="0,0,8,8"
          Click="BtnRestoreHiddenDevices_Click" Classes="TextPanelButton"/>

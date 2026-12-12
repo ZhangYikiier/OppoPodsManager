@@ -31,11 +31,8 @@ public sealed class BleAdvertisementHub : IDisposable
             _watcher.AdvertisementFilter = new BluetoothLEAdvertisementFilter { Advertisement = advertisement };
             _watcher.Received += OnReceived;
         }
-        catch (Exception exception)
-        {
+        catch (Exception) {
             // BLE 不可用（无蓝牙/权限）时静默降级：AirPods 仅不会被发现，不影响其他品牌。
-            global::OppoPodsManager.Control.Subsystems.Logging.ApplicationLog.Current?.Debug(
-                "BLE", $"初始化 BLE 广播监听失败，AirPods 发现不可用：{exception.Message}");
             _watcher = null;
         }
     }
@@ -43,10 +40,7 @@ public sealed class BleAdvertisementHub : IDisposable
     public void Start()
     {
         try { _watcher?.Start(); }
-        catch (Exception exception)
-        {
-            global::OppoPodsManager.Control.Subsystems.Logging.ApplicationLog.Current?.Debug(
-                "BLE", $"启动 BLE 广播监听失败：{exception.Message}");
+        catch (Exception) {
         }
     }
 

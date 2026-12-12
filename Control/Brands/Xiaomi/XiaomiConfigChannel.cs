@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using OppoPodsManager.Control.Core.Transport;
-using OppoPodsManager.Control.Subsystems.Logging;
 
 namespace OppoPodsManager.Control.Brands.Xiaomi;
 
@@ -135,8 +134,6 @@ internal sealed class XiaomiConfigChannel
         if (TryExtractValue(match.Payload.Span, configId, out var value))
             return value;
 
-        ApplicationLog.Current?.Info("Xiaomi",
-            $"配置读取应答形状不符（configId={configId}，payload={ToHex(match.Payload.Span)}），原文已记入日志。");
         return null;
     }
 
@@ -178,8 +175,6 @@ internal sealed class XiaomiConfigChannel
             foreach (var candidate in codec.Decode(buffer.ToArray()))
             {
                 // 全部入日志：真机首测时这段就是最直接的证据来源。
-                ApplicationLog.Current?.Debug("Xiaomi",
-                    $"配置通道收帧：cmd=0x{candidate.Command:X2}，payload({candidate.Payload.Length})={ToHex(candidate.Payload.Span)}。");
 
                 // 应答不一定回显 configId（未确认），因此只要求「不是空帧」即视为候选，
                 // 优先选带目标 configId 的那一帧。
@@ -197,8 +192,6 @@ internal sealed class XiaomiConfigChannel
         link.RawDataReceived += OnRawData;
         try
         {
-            ApplicationLog.Current?.Info("Xiaomi",
-                $"配置通道发送：opCode=0x{frame[4]:X2}，configId={configId}，frame={ToHex(frame)}。");
             await link.SendRawAsync(frame, cancellationToken);
 
             using var probe = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -212,9 +205,7 @@ internal sealed class XiaomiConfigChannel
                 return null;
             }
         }
-        catch (Exception ex)
-        {
-            ApplicationLog.Current?.Error("Xiaomi", $"配置通道发送失败（configId={configId}）：{ex.Message}", ex);
+        catch (Exception) {
             return null;
         }
         finally
@@ -273,12 +264,9 @@ internal sealed class XiaomiConfigChannel
                 XiaomiConstants.CmdAuthSendCalcResult,
                 XiaomiConstants.AuthResultSeq,
                 XiaomiConstants.AuthResultPayload);
-            ApplicationLog.Current?.Debug("Xiaomi", $"上报认证结果：frame={ToHex(frame)}。");
             await link.SendRawAsync(frame, cancellationToken);
         }
-        catch (Exception ex)
-        {
-            ApplicationLog.Current?.Debug("Xiaomi", $"上报认证结果失败（忽略）：{ex.Message}");
+        catch (Exception) {
         }
     }
 }

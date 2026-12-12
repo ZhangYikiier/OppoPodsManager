@@ -7,7 +7,6 @@ using OppoPodsManager.Control.Core.Features;
 using OppoPodsManager.Control.Core.Models;
 using OppoPodsManager.Control.Core.Transport;
 using OppoPodsManager.Control.Subsystems.Equalizers;
-using OppoPodsManager.Control.Subsystems.Logging;
 using OppoPodsManager.Communication.Abstractions;
 
 namespace OppoPodsManager.Control.Brands.Huawei;
@@ -147,9 +146,7 @@ internal sealed class HuaweiManager : IBrandManager
             _state.NotifyChanged();
             return true;
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Huawei", $"设置双设备开关失败：{exception.Message}", exception);
+        catch (Exception) {
             return false;
         }
     }
@@ -173,9 +170,7 @@ internal sealed class HuaweiManager : IBrandManager
             await RefreshLowLatencyAsync(_link, cancellationToken);
             return true;
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Huawei", $"设置低延迟失败：{exception.Message}", exception);
+        catch (Exception) {
             return false;
         }
     }
@@ -197,9 +192,7 @@ internal sealed class HuaweiManager : IBrandManager
                 ? Encoding.UTF8.GetString(locales.Span).TrimEnd('\0')
                 : null;
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Debug("Huawei", $"语音语言查询失败：{exception.Message}");
+        catch (Exception) {
             return null;
         }
     }
@@ -219,9 +212,7 @@ internal sealed class HuaweiManager : IBrandManager
             await _link.SendFireAndForgetAsync(HuaweiConstants.SetVoiceLanguage, payload, cancellationToken);
             return true;
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Huawei", $"设置语音语言失败：{exception.Message}", exception);
+        catch (Exception) {
             return false;
         }
     }
@@ -239,9 +230,7 @@ internal sealed class HuaweiManager : IBrandManager
             await RefreshSoundQualityAsync(_link, cancellationToken);
             return true;
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Huawei", $"设置音质偏好失败：{exception.Message}", exception);
+        catch (Exception) {
             return false;
         }
     }
@@ -264,9 +253,7 @@ internal sealed class HuaweiManager : IBrandManager
             await RefreshEqualizerAsync(_link, cancellationToken);
             return true;
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Huawei", $"设置均衡器失败：{exception.Message}", exception);
+        catch (Exception) {
             return false;
         }
     }
@@ -295,8 +282,6 @@ internal sealed class HuaweiManager : IBrandManager
                 SpatialAudioMode.HeadTracking => (byte)0x02,
                 _ => (byte)0x00,
             };
-            ApplicationLog.Current?.Info("Huawei",
-                $"空间音频 TLV 尚未真机验证（假设 0x01=Fixed/0x02=HeadTracking），下发 S43 C58 mode={modeByte}。");
             // S43 C58：空间音效数据上报开关设置。TLV (1, mode)。
             await _link.SendFireAndForgetAsync(HuaweiConstants.SetSpatialAudio,
                 new byte[] { 0x01, 0x01, modeByte }, cancellationToken);
@@ -304,9 +289,7 @@ internal sealed class HuaweiManager : IBrandManager
             _state.NotifyChanged();
             return true;
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Huawei", $"设置空间音频失败：{exception.Message}", exception);
+        catch (Exception) {
             return false;
         }
     }
@@ -322,16 +305,12 @@ internal sealed class HuaweiManager : IBrandManager
             return false;
         try
         {
-            ApplicationLog.Current?.Info("Huawei",
-                "查找耳机 TLV 尚未真机验证，下发 S43 C5D enabled=" + enabled + "。");
             // S43 C5D：本地查找耳机-响铃状态设置。TLV (1, 0/1)。
             await _link.SendFireAndForgetAsync(HuaweiConstants.SetFindDevice,
                 new byte[] { 0x01, 0x01, enabled ? (byte)0x01 : (byte)0x00 }, cancellationToken);
             return true;
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Huawei", $"设置查找耳机失败：{exception.Message}", exception);
+        catch (Exception) {
             return false;
         }
     }
@@ -345,9 +324,7 @@ internal sealed class HuaweiManager : IBrandManager
             await EnumerateDualConnectAsync(_link, cancellationToken);
             return true;
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Huawei", $"刷新双设备失败：{exception.Message}", exception);
+        catch (Exception) {
             return false;
         }
     }
@@ -370,7 +347,6 @@ internal sealed class HuaweiManager : IBrandManager
     public Task<bool> DeleteCustomEqualizerAsync(EqualizerEntrySnapshot entry, CancellationToken cancellationToken)
     {
         // 参考 HuaweiEqualizerCodec 未逆向出设备侧删除协议（仅新增/更新），此处降级为不操作并提示。
-        ApplicationLog.Current?.Debug("Huawei", "自定义 EQ 删除：设备侧协议未逆向，跳过。");
         return Task.FromResult(false);
     }
 
@@ -388,9 +364,7 @@ internal sealed class HuaweiManager : IBrandManager
             await RefreshEqualizerAsync(_link, cancellationToken);
             return true;
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Huawei", $"写入自定义 EQ 失败：{exception.Message}", exception);
+        catch (Exception) {
             return false;
         }
     }
@@ -415,9 +389,7 @@ internal sealed class HuaweiManager : IBrandManager
             _state.NotifyChanged();
             return true;
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Huawei", $"设置双设备首选失败：{exception.Message}", exception);
+        catch (Exception) {
             return false;
         }
     }
@@ -448,9 +420,7 @@ internal sealed class HuaweiManager : IBrandManager
             await _link.SendFireAndForgetAsync(HuaweiConstants.ExecuteDualConnect, payload, cancellationToken);
             return true;
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Huawei", $"双设备操作失败：{exception.Message}", exception);
+        catch (Exception) {
             return false;
         }
     }
@@ -494,12 +464,9 @@ internal sealed class HuaweiManager : IBrandManager
                     await Task.Delay(300, cancellationToken);
             }
             // 回读不符（可能型号实际不支持）：保持乐观值并返回成功，避免 UI 抖动。
-            ApplicationLog.Current?.Debug("Huawei", "佩戴检测回读与写入不一致，保留乐观状态。");
             return true;
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Huawei", $"设置佩戴检测失败：{exception.Message}", exception);
+        catch (Exception) {
             return false;
         }
     }
@@ -529,9 +496,7 @@ internal sealed class HuaweiManager : IBrandManager
             }
             return true;
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Huawei", $"设置降噪失败：{exception.Message}", exception);
+        catch (Exception) {
             return false;
         }
     }
@@ -551,9 +516,7 @@ internal sealed class HuaweiManager : IBrandManager
             _state.NotifyChanged();
             return true;
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Error("Huawei", $"设置降噪方向档位失败：{exception.Message}", exception);
+        catch (Exception) {
             return false;
         }
     }
@@ -660,7 +623,6 @@ internal sealed class HuaweiManager : IBrandManager
         if (ParseInEarState(frame.Payload.Span) is { } inEar)
         {
             _inEarState = inEar;
-            ApplicationLog.Current?.Debug("Huawei", $"佩戴状态上报：inEar={inEar}。");
             _state.NotifyChanged();
         }
     }
@@ -706,7 +668,6 @@ internal sealed class HuaweiManager : IBrandManager
         _pollFailures[queryCommand] = count;
         if (count >= PollFailureThreshold && _runtimeUnsupported.Add(queryCommand))
         {
-            ApplicationLog.Current?.Info("Huawei", $"运行期探测：命令 0x{queryCommand:X4} 连续 {count} 次失败，标记为不支持并停止轮询。");
             _state.NotifyChanged();
             return true;
         }
@@ -731,9 +692,7 @@ internal sealed class HuaweiManager : IBrandManager
                 RecordPollSuccess(HuaweiConstants.QueryBattery);
             }
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Debug("Huawei", $"电量查询失败：{exception.Message}");
+        catch (Exception) {
             RecordPollFailure(HuaweiConstants.QueryBattery);
         }
     }
@@ -754,9 +713,7 @@ internal sealed class HuaweiManager : IBrandManager
                 RecordPollSuccess(HuaweiConstants.QueryAncState);
             }
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Debug("Huawei", $"降噪状态查询失败：{exception.Message}");
+        catch (Exception) {
             RecordPollFailure(HuaweiConstants.QueryAncState);
         }
     }
@@ -771,9 +728,7 @@ internal sealed class HuaweiManager : IBrandManager
                 new byte[] { 0x01, 0x00 }, cancellationToken);
             return response is not null && ParseWearDetection(response.Payload.Span) is { } state;
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Debug("Huawei", $"佩戴检测查询失败：{exception.Message}");
+        catch (Exception) {
             return false;
         }
     }
@@ -798,9 +753,7 @@ internal sealed class HuaweiManager : IBrandManager
             else
                 RecordPollSuccess(HuaweiConstants.QueryWearDetection);
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Debug("Huawei", $"佩戴检测查询失败：{exception.Message}");
+        catch (Exception) {
             RecordPollFailure(HuaweiConstants.QueryWearDetection);
         }
     }
@@ -837,9 +790,7 @@ internal sealed class HuaweiManager : IBrandManager
             if (response is not null)
                 _equalizerProfile.ApplyCurrentPreset(response.Payload.Span);
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Debug("Huawei", $"均衡器查询失败：{exception.Message}");
+        catch (Exception) {
         }
     }
 
@@ -857,9 +808,7 @@ internal sealed class HuaweiManager : IBrandManager
                     _lowLatencyEnabled = value.Span[0] == 1;
             }
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Debug("Huawei", $"低延迟查询失败：{exception.Message}");
+        catch (Exception) {
         }
     }
 
@@ -882,9 +831,7 @@ internal sealed class HuaweiManager : IBrandManager
                 _state.NotifyChanged();
             }
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Debug("Huawei", $"音质偏好查询失败：{exception.Message}");
+        catch (Exception) {
         }
     }
 
@@ -902,9 +849,7 @@ internal sealed class HuaweiManager : IBrandManager
                     _dualConnectEnabled = value.Span[0] == 1;
             }
         }
-        catch (Exception exception)
-        {
-            ApplicationLog.Current?.Debug("Huawei", $"双设备开关查询失败：{exception.Message}");
+        catch (Exception) {
         }
     }
 

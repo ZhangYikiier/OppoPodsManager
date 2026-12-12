@@ -42,7 +42,6 @@ using OppoPodsManager.Assets.VisualAssets;namespace OppoPodsManager.UI.MainWindo
         if (PersonalView.CbAcrylicBlur.IsChecked == true && key != "default")
             return;
 
-        _logManager?.Debug("UI", key == "default" ? "背景: 选择默认背景" : "背景: 选择自定义背景");
         _backgroundSelection.Select(key);
         PersonalView.BgThumbDefault.Classes.Set("selected", key == "default");
         foreach (var child in PersonalView.BgThumbList.Children)
@@ -84,9 +83,7 @@ using OppoPodsManager.Assets.VisualAssets;namespace OppoPodsManager.UI.MainWindo
             _backgroundImages.ClearBackgroundCache(keepKey: cacheKey);
             BgFullImage.IsVisible = true;
         }
-        catch (Exception exception)
-        {
-            _logManager?.Error("UI", $"背景图加载失败，回退默认背景：{key}", exception);
+        catch (Exception) {
             SetSukiBackgroundStyle(SukiBackgroundStyle.Bubble);
             SetBackgroundImageSource(null, "");
             BgFullImage.IsVisible = false;

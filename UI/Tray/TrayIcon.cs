@@ -11,7 +11,6 @@ using OppoPodsManager.Control.Core.Models;
 using OppoPodsManager.Control.Core.Features;
 using OppoPodsManager.Assets.Localization;
 using OppoPodsManager.Assets.UserSettings;
-using OppoPodsManager.Control.Subsystems.Logging;
 using StatusWindow = OppoPodsManager.UI.MiniWindow.Status.SmallWindow;
 
 namespace OppoPodsManager.UI.Tray;
@@ -37,7 +36,6 @@ public sealed class TrayIconController : IDisposable
         ControlManager controlManager,
         CommandDispatcher commandDispatcher,
         SettingsManager settings,
-        ApplicationLog log,
         Func<Window?> mainWindow)
     {
         _desktop = desktop;
@@ -58,7 +56,6 @@ public sealed class TrayIconController : IDisposable
     // 单击切换状态小窗；双击在计时窗口内恢复主窗口。
     private void OnClicked(object? sender, EventArgs args)
     {
-        ApplicationLog.Current?.Info("Tray", $"托盘图标点击：pendingDoubleClick={_clickTimer is not null}。");
         if (_clickTimer is null)
         {
             _clickTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(350), DispatcherPriority.Background, (_, _) =>
@@ -173,7 +170,6 @@ public sealed class TrayIconController : IDisposable
     // 延迟创建的小窗只在用户单击托盘时分配窗口资源。
     private void ToggleMiniWindow()
     {
-        ApplicationLog.Current?.Info("Tray", $"切换状态小窗：visible={_miniWindow?.IsVisible == true}。");
         if (_miniWindow is { IsVisible: true })
         {
             _miniWindow.Hide();
@@ -216,7 +212,6 @@ public sealed class TrayIconController : IDisposable
 
     private void ShowMainWindow()
     {
-        ApplicationLog.Current?.Info("Tray", "托盘请求显示主窗口。");
         _miniWindow?.Hide();
         var window = _mainWindow();
         if (window is null)
@@ -233,7 +228,6 @@ public sealed class TrayIconController : IDisposable
     // 显式关闭应用，确保桌面生命周期触发控制层释放。
     private void ExitApplication()
     {
-        ApplicationLog.Current?.Info("Tray", "托盘请求退出应用。");
         _desktop.Shutdown();
     }
 

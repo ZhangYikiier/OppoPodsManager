@@ -36,24 +36,6 @@ using BatteryLevel = OppoPodsManager.Control.Core.Models.BatteryLevel;namespace 
         if (battery is { } value)
             parts.Add($"{channel}:{value.Percent}%{(value.IsCharging ? "⚡" : "")}");
     }
-    private void ExportFeedback(string url)
-    {
-        if (_feedbackExporter is null)
-            return;
-
-        var result = _feedbackExporter.ExportToDesktop(
-            AppInfo.VersionLabel,
-            _frontendState?.Snapshot);
-        if (!result.Succeeded)
-            return;
-
-        _desktopLinks?.TryOpen(url, "反馈链接");
-        _ = Dispatcher.UIThread.InvokeAsync(async () =>
-            await ShowCheckResultDialog(
-                string.Format(LanguageManager.Instance.GetString(LanguageManager.Instance.Dialog_FeedbackExported), result.FileName),
-                LanguageManager.Instance.GetString(LanguageManager.Instance.Dialog_FeedbackTitle)));
-    }
-
     private void RefreshEarphoneImages()
     {
         if (HomeView is null)
@@ -202,9 +184,7 @@ using BatteryLevel = OppoPodsManager.Control.Core.Models.BatteryLevel;namespace 
             RefreshEarphoneImages();
             BuildEarphoneCustomUi();
         }
-        catch (Exception ex)
-        {
-            _logManager?.Error("UI", $"保存自定义耳机图案失败：{slot}", ex);
+        catch (Exception) {
         }
     }
     private static void DisposeEarphoneImage(Image image)
