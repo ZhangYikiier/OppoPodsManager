@@ -28,7 +28,9 @@ public static class WindowsStartup
         if (string.IsNullOrWhiteSpace(executablePath) || !executablePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
             return;
 
-        key.SetValue(ValueName, $"\"{executablePath}\"");
+        // 启动项必须带 --minimized：主窗口才会按「静默启动」路径跳过显示（见 App.IsMinimizedStartup）。
+        // v2.0 漏了这个参数，等于每次开机都当手动启动处理，窗口照常弹出。
+        key.SetValue(ValueName, $"\"{executablePath}\" --minimized");
     }
 
     // 统一处理注册表启动项失败，避免界面层承担系统设置异常。

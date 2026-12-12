@@ -222,6 +222,9 @@ public sealed class TrayIconController : IDisposable
         if (window is null)
             return;
 
+        // 静默启动时主窗口构造期把 ShowInTaskbar 置为 false 以免留下任务栏残影，
+        // 由托盘真正唤起时必须恢复，否则窗口显示出来了却点不到任务栏（v1.x 的 ShowFromTray 同样这么做）。
+        window.ShowInTaskbar = true;
         window.Show();
         window.WindowState = WindowState.Normal;
         window.Activate();

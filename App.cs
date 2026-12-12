@@ -27,7 +27,17 @@ namespace OppoPodsManager;
 
 public sealed partial class App : Application
 {
-    public static bool IsMinimizedStartup() => false;
+    // 开机自启静默启动：登录启动项带 --minimized 参数时，只创建托盘与设备会话，不显示主窗口。
+    // v2.0 曾把这里硬编码成 false，导致自启动后主窗口照常弹出，静默启动失效。
+    public static bool IsMinimizedStartup() =>
+        Array.Exists(Environment.GetCommandLineArgs(), IsMinimizedArgument);
+
+    private static bool IsMinimizedArgument(string arg) =>
+        string.Equals(arg, "--minimized", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(arg, "-minimized", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(arg, "/minimized", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(arg, "--tray", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(arg, "/tray", StringComparison.OrdinalIgnoreCase);
     private readonly FrontendState _frontendState = new();
     private ControlManager? _controlManager;
     private ModelCatalog? _modelCatalog;
@@ -88,8 +98,16 @@ public sealed partial class App : Application
             _toastNotifications = new ToastNotificationService(_notificationCoordinator, _settings);
             _startupCancellation = new CancellationTokenSource();
             _mainWindow = CreateMainWindow();
-            desktop.MainWindow = _mainWindow;
-            _log.Info("App", "主窗口和托盘控制器创建完成。");
+            // 静默启动（开机自启带 --minimized）：窗口照常创建以便托盘随时唤起，但不交给桌面
+            // 生命周期自动显示——Avalonia 会在启动结束时对 desktop.MainWindow 调 Show()，
+            // 这正是 v2.0 静默启动失效、开机后窗口照常弹出的直接原因。
+            var silentStartup = IsMinimizedStartup();
+            desktop.MainWindow = silentStartup ? null : _mainWindow;
+            _log.Info(
+                "App",
+                silentStartup
+                    ? "静默启动：主窗口已创建但不在启动时显示，仅保留托盘。"
+                    : "主窗口和托盘控制器创建完成。");
             _trayIcon = new TrayIconController(
                 desktop,
                 _frontendState,
@@ -98,6 +116,9 @@ public sealed partial class App : Application
                 _settings,
                 _log,
                 GetOrCreateMainWindow);
+            // 静默启动时主窗口不会 Opened，初始设备连接改在这里发起，保持开机后自动连接的行为。
+            if (silentStartup)
+                _ = ConnectInitialDeviceAsync(_startupCancellation.Token);
             desktop.Exit += async (_, _) =>
             {
                 _startupCancellation?.Cancel();
