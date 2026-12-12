@@ -1,6 +1,6 @@
 # OPPO Pods Manager (Windows / Linux)
 
-[中文](https://github.com/Zhaoyi-ya/OppoPodsManager/blob/main/README.md) | [English](https://github.com/Zhaoyi-ya/OppoPodsManager/blob/main/README_EN.md)
+[中文](https://github.com/ZhangYikiier/OppoPodsManager/blob/main/README.md) | [English](https://github.com/ZhangYikiier/OppoPodsManager/blob/main/README_EN.md)
 
 > **📦 Upstream archived**: the original repository ([Zhaoyi-ya/OppoPodsManager](https://github.com/Zhaoyi-ya/OppoPodsManager)) is no longer developed or maintained as of 2026-09-30.
 > This repository is a community fork that fixes **silent startup on auto-start**, which broke in v2.0,
@@ -204,7 +204,7 @@ the frosted-glass window effect is Windows-only.
 Requires **.NET SDK 10.0** or later.
 
 ```bash
-git clone https://github.com/Zhaoyi-ya/OppoPodsManager.git
+git clone https://github.com/ZhangYikiier/OppoPodsManager.git
 cd OppoPodsManager
 
 # Debug build (the Windows backend is selected by RID or build property)

@@ -1,6 +1,6 @@
 # OPPO Pods Manager (Windows / Linux)
 
-[中文](https://github.com/Zhaoyi-ya/OppoPodsManager/blob/main/README.md) | [English](https://github.com/Zhaoyi-ya/OppoPodsManager/blob/main/README_EN.md)
+[中文](https://github.com/ZhangYikiier/OppoPodsManager/blob/main/README.md) | [English](https://github.com/ZhangYikiier/OppoPodsManager/blob/main/README_EN.md)
 
 > **📦 上游项目已归档**：原仓库（[Zhaoyi-ya/OppoPodsManager](https://github.com/Zhaoyi-ya/OppoPodsManager)）自 2026-09-30 起停止开发与维护。
 > 本仓库是社区 fork，在 v2.0 基础上修复了**开机自启静默启动失效**的问题，并发布了修复版安装包，见下方[本 fork 的改动](#本-fork-的改动)。
@@ -196,7 +196,7 @@
 需要 **.NET SDK 10.0** 及以上。
 
 ```bash
-git clone https://github.com/Zhaoyi-ya/OppoPodsManager.git
+git clone https://github.com/ZhangYikiier/OppoPodsManager.git
 cd OppoPodsManager
 
 # 调试构建（Windows 侧后端由 RID 或构建参数决定）
