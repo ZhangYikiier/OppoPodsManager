@@ -1,4 +1,5 @@
-﻿using OppoPodsManager.Communication.Abstractions;
+﻿using System.Diagnostics;
+using OppoPodsManager.Communication.Abstractions;
 using OppoPodsManager.Control.Core.Models;
 using OppoPodsManager.Control.Core.Features;
 using OppoPodsManager.Assets.UserSettings;
@@ -52,8 +53,8 @@ public sealed class ControlManager : IAsyncDisposable
             _deviceScanner.PlansChanged += OnPlansChanged;
         _frontendState.InteractivePollingChanged += OnInteractivePollingChanged;
     }
-    public IBrandManager? ActiveManager => _activeManager;
-    public string? ActiveDeviceId => _activeDeviceId;
+    public IBrandManager? ActiveManager => Volatile.Read(ref _activeManager);
+    public string? ActiveDeviceId => Volatile.Read(ref _activeDeviceId);
     public void StartMonitoring()
     {
         _deviceScanner?.StartMonitoring();
@@ -63,12 +64,23 @@ public sealed class ControlManager : IAsyncDisposable
     public event EventHandler<DeviceOptionsChangedEventArgs>? AvailableDevicesChanged;
     private async void OnPlansChanged(object? sender, DevicePlansChangedEventArgs args)
     {
+        if (Volatile.Read(ref _disposed) != 0)
+            return;
+
         try
         {
-            await ApplyPlansAsync(args.Plans, CancellationToken.None, args.Generation);
+            await ApplyPlansAsync(args.Plans, _lifetimeCancellation.Token, args.Generation);
             SignalReconnect("蓝牙设备列表变化");
         }
-        catch (Exception) {
+        catch (OperationCanceledException) when (_lifetimeCancellation.IsCancellationRequested)
+        {
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceError($"处理设备列表变化失败：{ex}");
         }
     }
     private async Task ApplyPlansAsync(
@@ -78,10 +90,14 @@ public sealed class ControlManager : IAsyncDisposable
     {
         if (generation > 0)
         {
-            var previous = Interlocked.Read(ref _lastDiscoveryGeneration);
-            if (generation <= previous)
-                return;
-            Interlocked.Exchange(ref _lastDiscoveryGeneration, generation);
+            while (true)
+            {
+                var previous = Volatile.Read(ref _lastDiscoveryGeneration);
+                if (generation <= previous)
+                    return;
+                if (Interlocked.CompareExchange(ref _lastDiscoveryGeneration, generation, previous) == previous)
+                    break;
+            }
         }
         await _discoveryGate.WaitAsync(cancellationToken);
         try
@@ -100,6 +116,7 @@ public sealed class ControlManager : IAsyncDisposable
         plans = ResolveSupportedPlans(plans);
         var next = plans.ToDictionary(plan => plan.Candidate.StableId, StringComparer.Ordinal);
         string? removedActiveId;
+        DeviceConnectionPlan[] candidatesToConfirm;
         lock (_availableDevicesLock)
         {
             removedActiveId = _activeDeviceId is not null && !next.ContainsKey(_activeDeviceId)
@@ -112,13 +129,14 @@ public sealed class ControlManager : IAsyncDisposable
                 _brandProbeFailures.Remove(removedId);
             if (_manualDisconnectDeviceId is not null && !next.ContainsKey(_manualDisconnectDeviceId))
                 _manualDisconnectDeviceId = null;
+
+            // 跳过信息不完整（配对/连接进行中）的设备，避免在设备名/服务 UUID 尚未就绪时用错误品牌抢连。
+            candidatesToConfirm = plans
+                .Where(plan => !plan.InfoIncomplete)
+                .Where(plan => !_confirmedDeviceIds.Contains(plan.Candidate.StableId))
+                .Where(plan => !_probingDeviceIds.Contains(plan.Candidate.StableId))
+                .ToArray();
         }
-        // 跳过信息不完整（配对/连接进行中）的设备，避免在设备名/服务 UUID 尚未就绪时用错误品牌抢连。
-        var candidatesToConfirm = plans
-            .Where(plan => !plan.InfoIncomplete)
-            .Where(plan => !_confirmedDeviceIds.Contains(plan.Candidate.StableId))
-            .Where(plan => !_probingDeviceIds.Contains(plan.Candidate.StableId))
-            .ToArray();
         foreach (var plan in candidatesToConfirm)
             await ConfirmDeviceAsync(plan, cancellationToken);
         var options = GetAvailableDeviceOptions();
@@ -161,32 +179,41 @@ public sealed class ControlManager : IAsyncDisposable
     {
         try
         {
-            while (!Volatile.Read(ref _disposed).Equals(1))
+            while (Volatile.Read(ref _disposed) == 0 && !_lifetimeCancellation.IsCancellationRequested)
             {
-                var signaled = await _reconnectWake.WaitAsync(WatchdogInterval, _lifetimeCancellation.Token);
-                while (_reconnectWake.CurrentCount > 0)
-                    await _reconnectWake.WaitAsync(_lifetimeCancellation.Token);
-                if (ActiveManager is { } manager && IsSessionDead(manager))
+                try
                 {
-                    var deadDeviceId = _activeDeviceId;
-                    await ClearActiveManagerAsync();
-                    if (deadDeviceId is not null)
-                        ClearProbeFailures(deadDeviceId);
-                    SignalReconnect("会话活性超时");
-                    continue;
+                    var signaled = await _reconnectWake.WaitAsync(WatchdogInterval, _lifetimeCancellation.Token);
+                    while (_reconnectWake.CurrentCount > 0)
+                        await _reconnectWake.WaitAsync(_lifetimeCancellation.Token);
+                    if (ActiveManager is { } manager && IsSessionDead(manager))
+                    {
+                        var deadDeviceId = _activeDeviceId;
+                        await ClearActiveManagerAsync();
+                        if (deadDeviceId is not null)
+                            ClearProbeFailures(deadDeviceId);
+                        SignalReconnect("会话活性超时");
+                        continue;
+                    }
+                    // 仅由真实信号（设备变化/用户请求/看门狗拆除）驱动自动连接，周期性醒来只做看门狗检查。
+                    if (!signaled)
+                        continue;
+                    if (ActiveManager is not null || _manualDisconnectDeviceId is not null)
+                        continue;
+                    await ConnectFirstAvailableAsync(_lifetimeCancellation.Token);
                 }
-                // 仅由真实信号（设备变化/用户请求/看门狗拆除）驱动自动连接，周期性醒来只做看门狗检查。
-                if (!signaled)
-                    continue;
-                if (ActiveManager is not null || _manualDisconnectDeviceId is not null)
-                    continue;
-                await ConnectFirstAvailableAsync(_lifetimeCancellation.Token);
+                catch (OperationCanceledException) when (_lifetimeCancellation.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    Trace.TraceError($"重连看门狗单轮异常（将继续运行）：{ex}");
+                }
             }
         }
         catch (OperationCanceledException) when (_lifetimeCancellation.IsCancellationRequested)
         {
-        }
-        catch (Exception) {
         }
     }
 
@@ -490,8 +517,7 @@ public sealed class ControlManager : IAsyncDisposable
             _manualDisconnectDeviceId = null;
         using var request = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var previous = Interlocked.Exchange(ref _selectionCancellation, request);
-        try { previous?.Cancel(); } catch { }
-        previous?.Dispose();
+        try { previous?.Cancel(); } catch (ObjectDisposedException) { }
         try
         {
             var requestToken = request.Token;
@@ -588,11 +614,12 @@ public sealed class ControlManager : IAsyncDisposable
     }
     public async Task DisconnectAsync()
     {
-        if (_activeManager is null)
+        if (ActiveManager is null)
         {
             return;
         }
-        try { _selectionCancellation?.Cancel(); } catch { }
+        var selectionCts = Interlocked.Exchange(ref _selectionCancellation, null);
+        try { selectionCts?.Cancel(); } catch (ObjectDisposedException) { }
         lock (_availableDevicesLock)
             _manualDisconnectDeviceId = _activeDeviceId;
         await ClearActiveManagerAsync();
@@ -713,13 +740,10 @@ public sealed class ControlManager : IAsyncDisposable
                         await Task.Delay(TimeSpan.FromMilliseconds(300), cancellationToken);
                         continue;
                     }
-                    catch (BluetoothConnectException ex)
+                    catch (BluetoothConnectException)
                     {
                         // 设备暂不可达（典型为 WSA 10064 主机不可达）：属环境/瞬态问题，不是程序错误。
-                        // 记录清晰提示，依赖设备重新连接后的自动重连（DeviceWatcher 重新上报时会再次自动连接）。
-                        var hint = ex.WsaError is 10060 or 10061 or 10064 or 10065
-                            ? $"耳机暂不可达（WSA {ex.WsaError} {BluetoothConnectException.DescribeWsa(ex.WsaError ?? 0)}），可能未真正连上 Windows 或在范围外；设备重新连接后将自动重试。"
-                            : $"RFCOMM 连接失败（WSA {ex.WsaError}）。";
+                        // 依赖设备重新连接后的自动重连（DeviceWatcher 重新上报时会再次自动连接）。
                         if (manager is not null)
                             await manager.DisposeAsync();
                         else if (connection is not null)
@@ -784,16 +808,23 @@ public sealed class ControlManager : IAsyncDisposable
             try { await _reconnectTask; }
             catch (OperationCanceledException) { }
         }
-        try { _selectionCancellation?.Cancel(); } catch { }
-        _selectionCancellation?.Dispose();
-        _selectionCancellation = null;
-        if (_activeManager is not null)
+        var selectionCts = Interlocked.Exchange(ref _selectionCancellation, null);
+        try { selectionCts?.Cancel(); } catch (ObjectDisposedException) { }
+        await _connectionGate.WaitAsync();
+        try
         {
-            _activeManager.StateChanged -= OnStateChanged;
-            try { await _activeManager.DisconnectAsync(); }
-            finally { await _activeManager.DisposeAsync(); }
-            _activeManager = null;
-            _activeDeviceId = null;
+            if (_activeManager is not null)
+            {
+                _activeManager.StateChanged -= OnStateChanged;
+                try { await _activeManager.DisconnectAsync(); }
+                finally { await _activeManager.DisposeAsync(); }
+                _activeManager = null;
+                _activeDeviceId = null;
+            }
+        }
+        finally
+        {
+            _connectionGate.Release();
         }
         if (_deviceScanner is not null)
         {

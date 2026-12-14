@@ -15,8 +15,8 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <AssemblyName>OppoPodsManager</AssemblyName>
-    <!-- 本 fork 修复版：2.0.3 = 上游 v2.0 + 静默启动修复 + 界面精简 + 小窗「关闭」独立成行、恢复更新入口。 -->
-    <Version>2.0.8</Version>
+    <!-- 本 fork 修复版：v2.0.9 起进一步优化蓝牙底层、内存生命周期、资源打包与 CI 自动化。 -->
+    <Version>2.0.9</Version>
     <ApplicationIcon>Assets\VisualAssets\tuopan.ico</ApplicationIcon>
     <TargetFramework Condition="'$(EnableWindowsBackend)' == 'true'">net10.0-windows10.0.19041.0</TargetFramework>
     <TargetFramework Condition="'$(EnableWindowsBackend)' != 'true'">net10.0</TargetFramework>
@@ -24,6 +24,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>OppoPodsManager</RootNamespace>
+    <DefaultItemExcludes>$(DefaultItemExcludes);OppoPodsManager.Tests\**</DefaultItemExcludes>
     <IsAotCompatible>true</IsAotCompatible>
     <IlcOptimizationPreference>Size</IlcOptimizationPreference>
     <SupportedOSPlatformVersion Condition="'$(EnableWindowsBackend)' == 'true'">10.0.19041.0</SupportedOSPlatformVersion>
@@ -51,11 +52,9 @@
     <!-- 裁剪保护：Tmds.DBus 用反射动态生成 D-Bus 代理（IGattCharacteristic1 等），
          不标记为 root 会被 IL 裁切器删掉代理生成路径，导致 Linux GATT 链路运行期失效。 -->
     <TrimmerRootAssembly Include="Tmds.DBus" />
-    <Compile Remove="Communication\Transport\Windows\**\*.cs" />
     <Compile Remove="Communication\Windows\**\*.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(EnableWindowsBackend)' == 'true'">
-    <Compile Remove="Communication\Transport\Linux\**\*.cs" />
     <Compile Remove="Communication\Linux\**\*.cs" />
   </ItemGroup>
 
@@ -63,7 +62,6 @@
     <PackageReference Include="Avalonia" Version="12.0.5" />
     <PackageReference Include="Avalonia.Desktop" Version="12.0.5" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.0.5" />
-    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.0.5" />
     <PackageReference Include="SukiUI" Version="7.0.1" />
     <!-- 裁剪保护：SukiUI 含主题/样式反射与动态资源解析，是深浅色模式读取的核心依赖，
          不标记为 root 可能被裁切器误删导致主题系统运行期异常。 -->
@@ -72,7 +70,7 @@
 
   <ItemGroup>
     <None Remove="Assets\Localization\Strings*.json" />
-    <AvaloniaResource Include="Assets\VisualAssets\**\*" />
+    <AvaloniaResource Include="Assets\VisualAssets\**\*" Exclude="Assets\VisualAssets\**\*.cs" />
     <AvaloniaResource Include="Assets\Oplus\Images\*.png" />
     <EmbeddedResource Include="Assets\Oplus\Data\DeviceModels.json" LogicalName="OppoPodsManager.Assets.Oplus.Data.DeviceModels.json" />
     <EmbeddedResource Include="Assets\Oplus\Data\EqModeNames.json" LogicalName="OppoPodsManager.Assets.Oplus.Data.EqModeNames.json" />
@@ -84,5 +82,11 @@
     <EmbeddedResource Include="Assets\Localization\Strings.en.json" LogicalName="OppoPodsManager.Assets.Localization.Strings.en.json" WithCulture="false" />
     <EmbeddedResource Include="Assets\Localization\Strings.de.json" LogicalName="OppoPodsManager.Assets.Localization.Strings.de.json" WithCulture="false" />
     <EmbeddedResource Include="Assets\Localization\Strings.ru.json" LogicalName="OppoPodsManager.Assets.Localization.Strings.ru.json" WithCulture="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
+      <_Parameter1>OppoPodsManager.Tests</_Parameter1>
+    </AssemblyAttribute>
   </ItemGroup>
 </Project>

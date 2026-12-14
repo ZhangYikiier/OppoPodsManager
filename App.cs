@@ -1,4 +1,5 @@
-﻿using Avalonia;
+﻿using System.Diagnostics;
+using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
@@ -47,17 +48,22 @@ public sealed partial class App : Application
     private NotificationCoordinator? _notificationCoordinator;
     private DesktopLinkService? _desktopLinks;
     private CancellationTokenSource? _startupCancellation;
+#if WINDOWS
+    private EventWaitHandle? _showWindowEvent;
+#endif
     private IClassicDesktopStyleApplicationLifetime? _desktopLifetime;
     private MainWindow? _mainWindow;
     private Task _windowMemoryReclaimTask = Task.CompletedTask;
 
-    public override void Initialize()
-    {
-        var settingsPath = Path.Combine(
+    private static string GetSettingsPath()
+        => Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "OppoPodsManager",
             "settings.json");
-        _settings ??= new SettingsManager(settingsPath);
+
+    public override void Initialize()
+    {
+        _settings ??= new SettingsManager(GetSettingsPath());
         LanguageManager.ApplyConfiguredCulture(_settings.Current.Language);
         AvaloniaXamlLoader.Load(this);
     }
@@ -68,11 +74,7 @@ public sealed partial class App : Application
         {
             _desktopLifetime = desktop;
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            var settingsPath = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "OppoPodsManager",
-                "settings.json");
-            _settings ??= new SettingsManager(settingsPath);
+            _settings ??= new SettingsManager(GetSettingsPath());
             InstallGlobalExceptionHandlers();
             _desktopLinks = new DesktopLinkService();
             var communication = CommunicationBootstrap.CreateDefault();
@@ -91,12 +93,17 @@ public sealed partial class App : Application
             _notificationCoordinator = new NotificationCoordinator(_frontendState);
             _toastNotifications = new ToastNotificationService(_notificationCoordinator, _settings);
             _startupCancellation = new CancellationTokenSource();
-            _mainWindow = CreateMainWindow();
-            // 静默启动（开机自启带 --minimized）：窗口照常创建以便托盘随时唤起，但不交给桌面
-            // 生命周期自动显示——Avalonia 会在启动结束时对 desktop.MainWindow 调 Show()，
-            // 这正是 v2.0 静默启动失效、开机后窗口照常弹出的直接原因。
             var silentStartup = IsMinimizedStartup();
-            desktop.MainWindow = silentStartup ? null : _mainWindow;
+            // 静默启动（--minimized）时延迟创建主窗口，只保留托盘与设备会话；用户双击托盘或再次启动应用时按需创建。
+            if (!silentStartup)
+            {
+                _mainWindow = CreateMainWindow();
+                desktop.MainWindow = _mainWindow;
+            }
+            else
+            {
+                desktop.MainWindow = null;
+            }
             _trayIcon = new TrayIconController(
                 desktop,
                 _frontendState,
@@ -104,25 +111,47 @@ public sealed partial class App : Application
                 _commandDispatcher,
                 _settings,
                 GetOrCreateMainWindow);
+#if WINDOWS
+            StartShowWindowListener(_startupCancellation.Token);
+#endif
             // 静默启动时主窗口不会 Opened，初始设备连接改在这里发起，保持开机后自动连接的行为。
             if (silentStartup)
                 _ = ConnectInitialDeviceAsync(_startupCancellation.Token);
-            desktop.Exit += async (_, _) =>
+            desktop.Exit += (_, _) =>
             {
                 _startupCancellation?.Cancel();
                 _startupCancellation?.Dispose();
                 _startupCancellation = null;
+#if WINDOWS
+                _showWindowEvent?.Dispose();
+                _showWindowEvent = null;
+#endif
                 _toastNotifications?.Dispose();
                 _notificationCoordinator?.Dispose();
                 _notificationCoordinator = null;
                 _trayIcon?.Dispose();
                 _trayIcon = null;
-                await _windowMemoryReclaimTask;
-                if (_controlManager is not null)
-                    await _controlManager.DisposeAsync();
+
+                var reclaimTask = _windowMemoryReclaimTask;
+                var controlManager = _controlManager;
+                _controlManager = null;
+                try
+                {
+                    Task.Run(async () =>
+                    {
+                        await reclaimTask;
+                        if (controlManager is not null)
+                            await controlManager.DisposeAsync();
+                    }).Wait(TimeSpan.FromSeconds(3));
+                }
+                catch (Exception ex)
+                {
+                    Trace.TraceError($"退出清理控制层失败：{ex}");
+                }
+
                 _desktopLinks = null;
-            _commandDispatcher = null;
-            _mainWindow = null;
+                _commandDispatcher = null;
+                _mainWindow = null;
                 _desktopLifetime = null;
             };
         }
@@ -130,23 +159,63 @@ public sealed partial class App : Application
         base.OnFrameworkInitializationCompleted();
     }
 
-    // 全局异常兜底。
-    // 背景：界面上偶发的「Avalonia.Win32 内 Index was out of range、无法计算异常堆栈跟踪」会直接
-    // 终止进程，且因异常来自平台层的 native 回调，调试器也拿不到托管堆栈——只能看到进程猝死、
-    // 日志停在半行。这里统一接管：把完整异常（含堆栈）写进日志，并拦截 UI 线程异常避免整个应用
-    // 被非致命问题（如提示窗定位/关闭失败）带走。
-    private void InstallGlobalExceptionHandlers()
+#if WINDOWS
+    private void StartShowWindowListener(CancellationToken cancellationToken)
+    {
+        try
+        {
+            _showWindowEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Program.ShowWindowEventName);
+            _ = Task.Factory.StartNew(() =>
+            {
+                var handles = new WaitHandle[] { _showWindowEvent, cancellationToken.WaitHandle };
+                while (!cancellationToken.IsCancellationRequested)
+                {
+                    var signaled = WaitHandle.WaitAny(handles);
+                    if (signaled != 0 || cancellationToken.IsCancellationRequested)
+                        break;
+
+                    Dispatcher.UIThread.Post(ShowExistingMainWindow);
+                }
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceError($"初始化单实例唤醒事件失败：{ex}");
+        }
+    }
+
+    private void ShowExistingMainWindow()
+    {
+        var window = GetOrCreateMainWindow();
+        if (window is null)
+            return;
+
+        window.ShowInTaskbar = true;
+        window.Show();
+        window.WindowState = WindowState.Normal;
+        window.Activate();
+    }
+#endif
+
+    // 全局异常兜底：通过 Trace 输出供调试器/系统诊断收集，并拦截 UI 线程非致命异常。
+    private static void InstallGlobalExceptionHandlers()
     {
         Dispatcher.UIThread.UnhandledException += (_, e) =>
         {
+            Trace.TraceError($"UI 线程未处理异常：{e.Exception}");
             e.Handled = true;
         };
 
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
-            // 非 UI 线程的终止性异常：拦不住进程退出，但保证堆栈落盘供排查。
+            Trace.TraceError($"全局未处理异常（IsTerminating={e.IsTerminating}）：{e.ExceptionObject}");
         };
 
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            Trace.TraceError($"未观察到的后台任务异常：{e.Exception}");
+            e.SetObserved();
+        };
     }
 
     // 创建一个只属于当前显示周期的主窗口，托盘和设备会话不随窗口创建。
@@ -177,6 +246,12 @@ public sealed partial class App : Application
     // 主窗口关闭后解除桌面生命周期引用，使其控件和渲染资源可以回收。
     private void OnMainWindowClosed(object? sender, EventArgs e)
     {
+        if (sender is Window closedWindow)
+        {
+            closedWindow.Opened -= OnMainWindowOpened;
+            closedWindow.Closed -= OnMainWindowClosed;
+        }
+
         if (!ReferenceEquals(sender, _mainWindow))
             return;
 
@@ -257,15 +332,13 @@ public sealed partial class App : Application
     private bool ShouldKeepMainWindowAlive()
         => _settings?.Current.MinimizeToTray == true;
 
-    // 等待 Closed 事件完成后再回收旧视觉树，避免同步阻塞窗口关闭过程。
+    // 等待 Closed 事件完成后再温和提示回收旧视觉树，避免同步阻塞窗口关闭过程。
     private async Task ReclaimClosedWindowMemoryAsync()
     {
         await Task.Yield();
         await Task.Run(static () =>
         {
-            GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
-            GC.WaitForPendingFinalizers();
-            GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, blocking: false);
         });
     }
 

@@ -155,11 +155,6 @@ public sealed class LanguageManager
     public IObservable<string?> Dialog_Cancel => Text(nameof(Dialog_Cancel));
     public IObservable<string?> Dialog_Confirm => Text(nameof(Dialog_Confirm));
     public IObservable<string?> Dialog_ConfirmDelete => Text(nameof(Dialog_ConfirmDelete));
-    public IObservable<string?> Dialog_ExportError => Text(nameof(Dialog_ExportError));
-    public IObservable<string?> Dialog_ExportSuccess => Text(nameof(Dialog_ExportSuccess));
-    public IObservable<string?> Dialog_FeedbackExported => Text(nameof(Dialog_FeedbackExported));
-    public IObservable<string?> Dialog_FeedbackMessage => Text(nameof(Dialog_FeedbackMessage));
-    public IObservable<string?> Dialog_FeedbackTitle => Text(nameof(Dialog_FeedbackTitle));
     public IObservable<string?> Dialog_InputPresetName => Text(nameof(Dialog_InputPresetName));
     public IObservable<string?> Dialog_InvalidName => Text(nameof(Dialog_InvalidName));
     public IObservable<string?> Dialog_InvalidNameTitle => Text(nameof(Dialog_InvalidNameTitle));
@@ -177,8 +172,6 @@ public sealed class LanguageManager
     public IObservable<string?> Feature_StopFindDevice => Text(nameof(Feature_StopFindDevice));
     public IObservable<string?> ImagePicker_FilterName => Text(nameof(ImagePicker_FilterName));
     public IObservable<string?> ImagePicker_Title => Text(nameof(ImagePicker_Title));
-    public IObservable<string?> Log_ExportTitle => Text(nameof(Log_ExportTitle));
-    public IObservable<string?> Log_ExportZip => Text(nameof(Log_ExportZip));
     public IObservable<string?> MultiDevice_AllHidden => Text(nameof(MultiDevice_AllHidden));
     public IObservable<string?> MultiDevice_Automatic => Text(nameof(MultiDevice_Automatic));
     public IObservable<string?> MultiDevice_Connect => Text(nameof(MultiDevice_Connect));

@@ -12,9 +12,12 @@ namespace OppoPodsManager.Communication.Windows;
 [SupportedOSPlatform("windows10.0.19041.0")]
 public sealed class BleAdvertisementHub : IDisposable
 {
+    private const long StaleEntryTtlMs = 5 * 60 * 1000;
+    private const int MaxCachedEntries = 64;
     private readonly BluetoothLEAdvertisementWatcher? _watcher;
     private readonly ConcurrentDictionary<string, BleAdvEntry> _entries = new(StringComparer.Ordinal);
     private readonly object _gate = new();
+    private long _lastPruneTicks;
     private bool _disposed;
 
     public event EventHandler<AppleAdvertisementEventArgs>? AdvertisementReceived;
@@ -77,20 +80,44 @@ public sealed class BleAdvertisementHub : IDisposable
             return;
 
         var bytes = ReadBuffer(manufacturer.Data);
-        if (bytes.Length == 0)
+        // 仅保留 AirPods Proximity Pairing 消息类型（0x07）且长度足够解码的包，避免把周围 iPhone/Mac/AirTag 广播堆积到缓存。
+        if (bytes.Length < 11 || bytes[0] != 0x07)
             return;
+
+        var now = Environment.TickCount64;
+        PruneStaleEntriesIfNeeded(now);
 
         var stableId = "BLE:" + args.BluetoothAddress.ToString("X12");
         var localName = args.Advertisement.LocalName;
-        _entries[stableId] = new BleAdvEntry(bytes, localName);
+        _entries[stableId] = new BleAdvEntry(bytes, localName, now);
         AdvertisementReceived?.Invoke(this, new AppleAdvertisementEventArgs(stableId, bytes));
+    }
+
+    private void PruneStaleEntriesIfNeeded(long now)
+    {
+        if (_entries.Count <= MaxCachedEntries && now - Volatile.Read(ref _lastPruneTicks) < 60_000)
+            return;
+
+        Volatile.Write(ref _lastPruneTicks, now);
+        foreach (var (key, entry) in _entries)
+        {
+            if (now - entry.LastSeenTicks > StaleEntryTtlMs)
+                _entries.TryRemove(key, out _);
+        }
+
+        while (_entries.Count > MaxCachedEntries)
+        {
+            var oldest = _entries.OrderBy(kv => kv.Value.LastSeenTicks).FirstOrDefault();
+            if (oldest.Key is null || !_entries.TryRemove(oldest.Key, out _))
+                break;
+        }
     }
 
     private static byte[] ReadBuffer(IBuffer buffer)
     {
         if (buffer is null || buffer.Length == 0)
             return [];
-        var reader = DataReader.FromBuffer(buffer);
+        using var reader = DataReader.FromBuffer(buffer);
         var bytes = new byte[reader.UnconsumedBufferLength];
         reader.ReadBytes(bytes);
         return bytes;
@@ -115,5 +142,5 @@ public sealed class BleAdvertisementHub : IDisposable
     }
 }
 
-// 单个 Apple 设备的广播缓存：厂商原始字节 + 广播中的本地名称（用于显示）。
-public sealed record BleAdvEntry(byte[] Data, string? LocalName);
+// 单个 Apple 设备的广播缓存：厂商原始字节 + 广播中的本地名称 + 最近一次收到时间戳。
+public sealed record BleAdvEntry(byte[] Data, string? LocalName, long LastSeenTicks);

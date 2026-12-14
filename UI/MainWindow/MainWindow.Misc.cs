@@ -10,15 +10,11 @@ using OppoPodsManager.Control.Brands.Oppo.Models;
 using OppoPodsManager.Control.Core.Models;
 using OppoPodsManager.Assets.VisualAssets;
 using EarphoneSlot = OppoPodsManager.Assets.VisualAssets.EarphoneSlot;
-using BatteryLevel = OppoPodsManager.Control.Core.Models.BatteryLevel;namespace OppoPodsManager.UI.MainWindow;public partial class MainWindow{    private void UpdateTitle()
+using BatteryLevel = OppoPodsManager.Control.Core.Models.BatteryLevel;namespace OppoPodsManager.UI.MainWindow;public partial class MainWindow{    private static readonly Cursor HandCursor = new(StandardCursorType.Hand);
+
+    private void UpdateTitle()
     {
-        var name = GetNextWindowTitle();
-        Title = name;
-        var snapshot = _frontendState?.Snapshot;
-        var parts = new List<string>();
-        AddNextBatteryPart(parts, "L", snapshot?.LeftBattery);
-        AddNextBatteryPart(parts, "R", snapshot?.RightBattery);
-        AddNextBatteryPart(parts, "C", snapshot?.CaseBattery);
+        Title = GetNextWindowTitle();
     }
     private string GetNextWindowTitle()
     {
@@ -30,11 +26,6 @@ using BatteryLevel = OppoPodsManager.Control.Core.Models.BatteryLevel;namespace 
         return !string.IsNullOrWhiteSpace(custom)
             ? custom
             : DeviceText.DeviceName(snapshot.Identity?.DisplayName, snapshot.DeviceName, snapshot.Identity?.ModelName);
-    }
-    private static void AddNextBatteryPart(List<string> parts, string channel, BatteryLevel? battery)
-    {
-        if (battery is { } value)
-            parts.Add($"{channel}:{value.Percent}%{(value.IsCharging ? "⚡" : "")}");
     }
     private void RefreshEarphoneImages()
     {
@@ -88,7 +79,7 @@ using BatteryLevel = OppoPodsManager.Control.Core.Models.BatteryLevel;namespace 
                 CornerRadius = new CornerRadius(8),
                 Background = _textPanelButtonBgBrush,
                 Child = preview,
-                Cursor = new Cursor(StandardCursorType.Hand)
+                Cursor = HandCursor
             };
 
             // 点击耳机图案弹出选项菜单：选择图片 / 恢复默认

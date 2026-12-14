@@ -12,7 +12,6 @@ using Avalonia.Interactivity;namespace OppoPodsManager.UI.MainWindow;public part
         EqPanel.IsVisible = page == "eq";
         if (page == "eq")
             _ = _commandDispatcher?.RunAsync("刷新自定义 EQ", manager => manager.RefreshCustomEqualizersAsync(CancellationToken.None));
-        DeviceInfoPanel.IsVisible = page == "deviceinfo";
         PersonalPanel.IsVisible = page == "personal";
         SettingsPanel.IsVisible = page == "settings";
         AboutPanel.IsVisible = page == "about";
@@ -27,7 +26,7 @@ using Avalonia.Interactivity;namespace OppoPodsManager.UI.MainWindow;public part
         else if (page == "personal") NavPersonal.Classes.Add("selected");
         else NavSettings.Classes.Add("selected");
 
-        if (page == "deviceinfo" || page == "settings") SettingsView?.RefreshDeviceInfo();
+        if (page == "settings") SettingsView?.RefreshDeviceInfo();
         if (page == "eq" && _frontendState is not null)
             EqView?.ApplySnapshot(_frontendState.Snapshot);
     }

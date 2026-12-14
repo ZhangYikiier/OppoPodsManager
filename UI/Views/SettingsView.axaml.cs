@@ -61,7 +61,12 @@ public partial class SettingsView : PageView
     private void CbAuto_Changed(object? s, RoutedEventArgs e)
     {
         var on = CbAuto.IsChecked == true;
-        UiSettings.SetBool("AutoStart", on);
+        if (!UiSettings.SetBool("AutoStart", on))
+        {
+            CbAuto.IsCheckedChanged -= CbAuto_Changed;
+            CbAuto.IsChecked = !on;
+            CbAuto.IsCheckedChanged += CbAuto_Changed;
+        }
     }
     // ====== 工具按钮 ======
     // 不联网检测版本：直接用默认浏览器打开本 fork 的 GitHub Releases 页面。

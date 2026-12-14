@@ -269,7 +269,7 @@ internal sealed class LinuxGattConnection : IRawConnection
 }
 
 [DBusInterface("org.freedesktop.DBus.ObjectManager")]
-interface IObjectManager : IDBusObject
+internal interface IObjectManager : IDBusObject
 {
     Task<IDictionary<ObjectPath, IDictionary<string, IDictionary<string, object>>>> GetManagedObjectsAsync();
 }

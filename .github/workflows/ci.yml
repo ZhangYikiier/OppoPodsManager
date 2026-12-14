@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore
+        run: dotnet restore OppoPodsManager.Tests/OppoPodsManager.Tests.csproj
+      - name: Build App
+        run: dotnet build OppoPodsManager.csproj -c Debug --no-restore
+      - name: Run Unit Tests
+        run: dotnet test OppoPodsManager.Tests/OppoPodsManager.Tests.csproj -c Debug --verbosity normal
+
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore
+        run: dotnet restore OppoPodsManager.Tests/OppoPodsManager.Tests.csproj
+      - name: Build App
+        run: dotnet build OppoPodsManager.csproj -c Debug --no-restore
+      - name: Run Unit Tests
+        run: dotnet test OppoPodsManager.Tests/OppoPodsManager.Tests.csproj -c Debug --verbosity normal

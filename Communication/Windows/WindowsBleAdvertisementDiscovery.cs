@@ -10,6 +10,7 @@ public sealed class WindowsBleAdvertisementDiscovery : IDeviceDiscoveryMonitor
 {
     private readonly BleAdvertisementHub _hub;
     private readonly EventHandler<AppleAdvertisementEventArgs> _onAdvertisement;
+    private readonly object _gate = new();
     private HashSet<string> _lastStableIds = new(StringComparer.Ordinal);
     private long _generation;
     private bool _disposed;
@@ -51,11 +52,14 @@ public sealed class WindowsBleAdvertisementDiscovery : IDeviceDiscoveryMonitor
 
     public void Dispose()
     {
-        if (_disposed)
-            return;
-        _disposed = true;
+        lock (_gate)
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+        }
         _hub.AdvertisementReceived -= _onAdvertisement;
-        try { _hub.Stop(); } catch { }
+        try { _hub.Dispose(); } catch { }
     }
 
     private void OnHubAdvertisement(object? sender, AppleAdvertisementEventArgs e)
@@ -63,22 +67,22 @@ public sealed class WindowsBleAdvertisementDiscovery : IDeviceDiscoveryMonitor
 
     private void RaiseIfChanged()
     {
-        var ids = _hub.Snapshot().Select(entry => entry.Key).ToHashSet(StringComparer.Ordinal);
-        if (ids.SetEquals(_lastStableIds))
-            return;
-
-        _lastStableIds = ids;
-        var candidates = ids.Select(id =>
+        var entries = _hub.Snapshot();
+        var ids = entries.Select(entry => entry.Key).ToHashSet(StringComparer.Ordinal);
+        lock (_gate)
         {
-            var localName = _hub.Snapshot().FirstOrDefault(x => x.Key == id).Value.LocalName;
-            return new DeviceCandidate(
-                id,
-                id,
-                id.StartsWith("BLE:", StringComparison.Ordinal) ? id["BLE:".Length..] : id,
-                localName ?? "AirPods",
-                [],
-                [TransportNames.BleAdvertisement]);
-        }).ToArray();
+            if (_disposed || ids.SetEquals(_lastStableIds))
+                return;
+            _lastStableIds = ids;
+        }
+
+        var candidates = entries.Select(entry => new DeviceCandidate(
+            entry.Key,
+            entry.Key,
+            entry.Key.StartsWith("BLE:", StringComparison.Ordinal) ? entry.Key["BLE:".Length..] : entry.Key,
+            entry.Value.LocalName ?? "AirPods",
+            [],
+            [TransportNames.BleAdvertisement])).ToArray();
         var generation = Interlocked.Increment(ref _generation);
         DevicesChanged?.Invoke(this, new DeviceCandidatesChangedEventArgs(candidates, generation));
     }

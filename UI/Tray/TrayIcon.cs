@@ -242,7 +242,7 @@ public sealed class TrayIconController : IDisposable
     private static WindowIcon LoadIcon()
     {
         using var stream = AssetLoader.Open(new Uri("avares://OppoPodsManager/Assets/VisualAssets/tuopan.ico"));
-        return new WindowIcon(new Bitmap(stream));
+        return new WindowIcon(stream);
     }
 
     public void Dispose()

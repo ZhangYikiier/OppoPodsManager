@@ -122,7 +122,6 @@ public partial class MainWindow : SukiWindow, IViewHost
     private bool _isLightTheme;
     // 当前用户选择的主题模式：0=系统(跟随) 1=深色 2=浅色。用于决定是否跟随系统自动切换。
     private int _currentThemeIndex;
-    private readonly List<IDisposable> _linguaSubs = new();
     private readonly DesktopLinkService? _desktopLinks;
     private readonly Action? _requestApplicationExit;
     private readonly Func<bool>? _shouldKeepWindowAlive;
@@ -183,10 +182,6 @@ public partial class MainWindow : SukiWindow, IViewHost
         SukiTheme.GetInstance().OnBaseThemeChanged += OnSukiBaseThemeChanged;
 
         BackgroundAnimationEnabled = false;
-
-        // 开机自启静默启动：只保留托盘，不显示主窗口，也不在任务栏生成最小化残影。
-        if (App.IsMinimizedStartup())
-            ShowInTaskbar = false;
 
         // 固定在屏幕右下角（已取消，使用默认居中）
 
@@ -286,7 +281,6 @@ public partial class MainWindow : SukiWindow, IViewHost
         UpdateTitle();
         HomeView?.ApplySnapshot(snapshot);
         SettingsView?.ApplySnapshot(snapshot);
-        DeviceInfoView?.ApplySnapshot(snapshot);
         EqView?.ApplySnapshot(snapshot);
         SyncNextMultiDeviceList(snapshot);
     }
@@ -325,8 +319,6 @@ public partial class MainWindow : SukiWindow, IViewHost
         PersonalView.Attach(_controlManager, _uiSettings, _commandDispatcher, _frontendState, _desktopLinks);
         SettingsView.Host = this;
         SettingsView.Attach(_controlManager, _uiSettings, _commandDispatcher, _frontendState, _desktopLinks);
-        DeviceInfoView.Host = this;
-        DeviceInfoView.Attach(_controlManager, _uiSettings, _commandDispatcher, _frontendState, _desktopLinks);
         HomeView.Host = this;
         HomeView.Attach(_controlManager, _uiSettings, _commandDispatcher, _frontendState, _desktopLinks);
     }

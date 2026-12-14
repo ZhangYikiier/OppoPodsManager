@@ -99,13 +99,10 @@ public sealed class SettingsStore
     }
 
     // 保存布尔设置，并通过设置管理器同步开机自启项。
-    public void SetBool(string key, bool value)
+    public bool SetBool(string key, bool value)
     {
         if (key == "AutoStart")
-        {
-            _settings?.SetAutoStart(value);
-            return;
-        }
+            return _settings?.SetAutoStart(value) ?? false;
 
         _settings?.Update(settings => key switch
         {
@@ -116,6 +113,7 @@ public sealed class SettingsStore
             "TrayEnabled" => settings with { MinimizeToTray = value },
             _ => settings
         });
+        return true;
     }
 
     // 保存整数设置。

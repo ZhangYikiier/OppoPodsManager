@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Avalonia.Media.Imaging;
 using SkiaSharp;
 
@@ -198,21 +199,55 @@ public sealed class BackgroundImageManager : IDisposable
 
         var outputInfo = new SKImageInfo(targetWidth, targetHeight, SKColorType.Bgra8888, SKAlphaType.Premul);
         using var surface = SKSurface.Create(outputInfo);
+        if (surface is null)
+            return new Bitmap(path);
+
         var canvas = surface.Canvas;
         canvas.Clear(SKColors.Transparent);
+        using var blurFilter = SKImageFilter.CreateBlur(blur, blur);
         using var paint = new SKPaint
         {
             IsAntialias = true,
-            ImageFilter = SKImageFilter.CreateBlur(blur, blur)
+            ImageFilter = blurFilter
         };
         var sampling = new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear);
         using var sourceImage = SKImage.FromBitmap(source);
         canvas.DrawImage(sourceImage, new SKRect(0, 0, targetWidth, targetHeight), sampling, paint);
         canvas.Flush();
 
+        using var pixmap = surface.PeekPixels();
+        if (pixmap is not null)
+        {
+            var writeable = new WriteableBitmap(
+                new Avalonia.PixelSize(targetWidth, targetHeight),
+                new Avalonia.Vector(96, 96),
+                Avalonia.Platform.PixelFormat.Bgra8888,
+                Avalonia.Platform.AlphaFormat.Premul);
+            using var fb = writeable.Lock();
+            CopyPixmapRows(pixmap, fb, targetWidth, targetHeight);
+            return writeable;
+        }
+
         using var image = surface.Snapshot();
         using var data = image.Encode(SKEncodedImageFormat.Png, 85);
         using var stream = data.AsStream();
         return new Bitmap(stream);
+    }
+
+    private static void CopyPixmapRows(
+        SKPixmap pixmap,
+        Avalonia.Platform.ILockedFramebuffer fb,
+        int width,
+        int height)
+    {
+        var rowBytes = Math.Min(width * 4, Math.Min(pixmap.RowBytes, fb.RowBytes));
+        var rowBuffer = new byte[rowBytes];
+        var srcBase = pixmap.GetPixels();
+        var dstBase = fb.Address;
+        for (var y = 0; y < height; y++)
+        {
+            Marshal.Copy(srcBase + y * pixmap.RowBytes, rowBuffer, 0, rowBytes);
+            Marshal.Copy(rowBuffer, 0, dstBase + y * fb.RowBytes, rowBytes);
+        }
     }
 }

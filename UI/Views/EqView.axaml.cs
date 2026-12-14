@@ -16,7 +16,6 @@ namespace OppoPodsManager.UI.Views;
 
 /// <summary>
 /// 均衡器（EQ）页面视图：承载预设列表、自定义滑块与保存/删除逻辑。
-/// 与 DeviceInfo 页的快捷下拉框 CbEq 解耦——CbEq 由 DeviceInfoView 从快照驱动，
 /// 本视图仅根据 <see cref="ApplySnapshot"/> 提供的快照渲染自身控件。
 /// </summary>
 public partial class EqView : PageView

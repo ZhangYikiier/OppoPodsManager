@@ -153,6 +153,7 @@ using SukiUI;namespace OppoPodsManager.UI.MainWindow;public partial class MainWi
         _runtimeUiDisposed = true;
 
         Closing -= OnWindowClosing;
+        SukiTheme.GetInstance().OnBaseThemeChanged -= OnSukiBaseThemeChanged;
         if (_frontendState is not null)
             _frontendState.Changed -= OnNextStateChanged;
         if (_controlManager is not null)
@@ -160,9 +161,6 @@ using SukiUI;namespace OppoPodsManager.UI.MainWindow;public partial class MainWi
         PropertyChanged -= OnWindowPropertyChanged;
         _interactiveSurface?.Dispose();
         _interactiveSurface = null;
-        foreach (var subscription in _linguaSubs)
-            subscription.Dispose();
-        _linguaSubs.Clear();
         EqView?.StopDebounceTimer();
         _bgApplyDebounceTimer?.Stop();
         DisposeWindowImages();

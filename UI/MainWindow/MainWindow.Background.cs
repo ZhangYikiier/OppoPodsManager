@@ -7,7 +7,9 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using SukiUI;
 using SukiUI.Enums;
-using OppoPodsManager.Assets.VisualAssets;namespace OppoPodsManager.UI.MainWindow;public partial class MainWindow{    private void BtnBgLeft_Click(object? s, RoutedEventArgs e)
+using OppoPodsManager.Assets.VisualAssets;namespace OppoPodsManager.UI.MainWindow;public partial class MainWindow{    private static readonly SolidColorBrush DeleteThumbBgBrush = new(Color.FromRgb(200, 40, 40));
+
+    private void BtnBgLeft_Click(object? s, RoutedEventArgs e)
         => PersonalView.BgThumbScroller.Offset = PersonalView.BgThumbScroller.Offset.WithX(Math.Max(0, PersonalView.BgThumbScroller.Offset.X - 200));
 
     private void BtnBgRight_Click(object? s, RoutedEventArgs e)
@@ -17,24 +19,30 @@ using OppoPodsManager.Assets.VisualAssets;namespace OppoPodsManager.UI.MainWindo
 
     private async Task BtnBgAdd_Click()
     {
-        if (PersonalView.CbAcrylicBlur.IsChecked == true)
-            return;
+        try
+        {
+            if (PersonalView.CbAcrylicBlur.IsChecked == true)
+                return;
 
-        var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
-        if (storage == null) return;
-        var files = await storage.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
-        {
-            Title = LanguageManager.Instance.GetString(LanguageManager.Instance.ImagePicker_Title),
-            FileTypeFilter = new List<Avalonia.Platform.Storage.FilePickerFileType>
+            var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+            if (storage == null) return;
+            var files = await storage.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
             {
-                new(LanguageManager.Instance.GetString(LanguageManager.Instance.ImagePicker_FilterName)) { Patterns = new[] { "*.png", "*.jpg", "*.jpeg", "*.bmp", "*.webp" } }
-            },
-            AllowMultiple = false,
-        });
-        if (files is { Count: > 0 })
+                Title = LanguageManager.Instance.GetString(LanguageManager.Instance.ImagePicker_Title),
+                FileTypeFilter = new List<Avalonia.Platform.Storage.FilePickerFileType>
+                {
+                    new(LanguageManager.Instance.GetString(LanguageManager.Instance.ImagePicker_FilterName)) { Patterns = new[] { "*.png", "*.jpg", "*.jpeg", "*.bmp", "*.webp" } }
+                },
+                AllowMultiple = false,
+            });
+            if (files is { Count: > 0 })
+            {
+                if (_backgroundSelection.Add(files[0].Path.LocalPath))
+                    RefreshBgThumbs();
+            }
+        }
+        catch (Exception)
         {
-            if (_backgroundSelection.Add(files[0].Path.LocalPath))
-                RefreshBgThumbs();
         }
     }
     private void SelectBackground(string key)
@@ -146,12 +154,12 @@ using OppoPodsManager.Assets.VisualAssets;namespace OppoPodsManager.UI.MainWindo
             var delBtn = new Border
             {
                 Width = 18, Height = 18, CornerRadius = new Avalonia.CornerRadius(9),
-                Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.FromRgb(200, 40, 40)),
+                Background = DeleteThumbBgBrush,
                 IsVisible = false,
                 HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right,
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top,
                 Margin = new Thickness(0, 2, 2, 0),
-                Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand),
+                Cursor = HandCursor,
                 Child = new TextBlock
                 {
                     Text = "✕", FontSize = 11,
@@ -167,7 +175,7 @@ using OppoPodsManager.Assets.VisualAssets;namespace OppoPodsManager.UI.MainWindo
                     RefreshBgThumbs();
             };
 
-            var wrapper = new Panel { Width = 90, Height = 60, Cursor = img.Cursor };
+            var wrapper = new Panel { Width = 90, Height = 60, Cursor = HandCursor };
             wrapper.Children.Add(img);
             wrapper.Children.Add(delBtn);
             wrapper.PointerEntered += (_, _) => delBtn.IsVisible = true;

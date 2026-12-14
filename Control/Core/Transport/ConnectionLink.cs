@@ -1,6 +1,4 @@
-﻿using System.Collections.Concurrent;
-using OppoPodsManager.Communication.Abstractions;
-using OppoPodsManager.Control.Core.Transport;
+﻿using OppoPodsManager.Communication.Abstractions;
 
 namespace OppoPodsManager.Control.Core.Transport;
 
@@ -14,9 +12,7 @@ public sealed class ConnectionLink : ICommandRequester, IAsyncDisposable
     private readonly SemaphoreSlim _receiveGate = new(1, 1);
     private readonly SemaphoreSlim _requestGate = new(1, 1);
     private readonly CancellationTokenSource _connectionCancellation = new();
-    // 在途请求所等待的响应命令字计数。用于区分“入站帧是请求的应答”还是“设备主动推送”。
-    private readonly ConcurrentDictionary<ushort, int> _pendingResponses = new();
-    private bool _disposed;
+    private int _disposed;
 
     public ConnectionLink(IRawConnection connection, IFrameCodec codec, FrameRouter router)
     {
@@ -51,7 +47,22 @@ public sealed class ConnectionLink : ICommandRequester, IAsyncDisposable
 
     public async Task SendAsync(ushort command, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        await _requestGate.WaitAsync(cancellationToken);
+        try
+        {
+            await SendCoreAsync(command, payload, cancellationToken);
+        }
+        finally
+        {
+            TryReleaseGate(_requestGate);
+        }
+    }
+
+    // 调用方需持有 _requestGate，确保同一连接上的所有写入不会在字节层面交错。
+    private async Task SendCoreAsync(ushort command, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         if (!_connection.IsConnected)
             throw new InvalidOperationException("The raw connection is not connected.");
         MarkSend();
@@ -60,22 +71,8 @@ public sealed class ConnectionLink : ICommandRequester, IAsyncDisposable
 
     // 设备主动请求的单向应答（如 vivo 0x8509 时间请求 → 0x0509 应答）。
     // 复用请求串行门，确保它与 RequestAsync 的发送不会在字节层面交错，避免损坏 RFCOMM 流。
-    public async Task SendFireAndForgetAsync(ushort command, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!_connection.IsConnected)
-            throw new InvalidOperationException("The raw connection is not connected.");
-        await _requestGate.WaitAsync(cancellationToken);
-        try
-        {
-            MarkSend();
-            await _connection.SendAsync(_codec.Encode(command, payload.Span), cancellationToken);
-        }
-        finally
-        {
-            _requestGate.Release();
-        }
-    }
+    public Task SendFireAndForgetAsync(ushort command, ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)
+        => SendAsync(command, payload, cancellationToken);
 
     public async Task<ProtocolFrame> RequestAsync(
         ushort command,
@@ -83,8 +80,8 @@ public sealed class ConnectionLink : ICommandRequester, IAsyncDisposable
         ReadOnlyMemory<byte> payload,
         CancellationToken cancellationToken)
     {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         await _requestGate.WaitAsync(cancellationToken);
-        MarkPending(responseCommand, 1);
         try
         {
             var completion = new TaskCompletionSource<ProtocolFrame>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -93,7 +90,7 @@ public sealed class ConnectionLink : ICommandRequester, IAsyncDisposable
                 MarkResponse();
                 completion.TrySetResult(frame);
             });
-            await SendAsync(command, payload, cancellationToken);
+            await SendCoreAsync(command, payload, cancellationToken);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _connectionCancellation.Token);
             timeout.CancelAfter(ResponseTimeout);
             try
@@ -108,27 +105,34 @@ public sealed class ConnectionLink : ICommandRequester, IAsyncDisposable
         }
         finally
         {
-            MarkPending(responseCommand, -1);
-            _requestGate.Release();
+            TryReleaseGate(_requestGate);
         }
     }
 
     // 绕过帧编解码，直接发送原始字节（如 AT 文本命令）。供品牌层在不破坏二进制协议流的前提下
-    // 发送无法用 codec 表达的探测/查询。调用方需自行保证不与二进制请求在字节层面交错。
+    // 发送无法用 codec 表达的探测/查询。通过请求串行门避免与二进制请求在字节层面交错。
     public async Task SendRawAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!_connection.IsConnected)
-            throw new InvalidOperationException("The raw connection is not connected.");
-        MarkSend();
-        await _connection.SendAsync(data, cancellationToken);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        await _requestGate.WaitAsync(cancellationToken);
+        try
+        {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+            if (!_connection.IsConnected)
+                throw new InvalidOperationException("The raw connection is not connected.");
+            MarkSend();
+            await _connection.SendAsync(data, cancellationToken);
+        }
+        finally
+        {
+            TryReleaseGate(_requestGate);
+        }
     }
 
     public async ValueTask DisposeAsync()
     {
-        if (_disposed)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
-        _disposed = true;
         _connection.DataReceived -= OnDataReceived;
         _connection.Disconnected -= OnConnectionDisconnected;
         _connectionCancellation.Cancel();
@@ -139,6 +143,20 @@ public sealed class ConnectionLink : ICommandRequester, IAsyncDisposable
         finally
         {
             await _connection.DisposeAsync();
+            // 等待当前在途的请求与接收回调退出门禁，避免在 finally 释放前销毁 SemaphoreSlim。
+            try
+            {
+                await _requestGate.WaitAsync(TimeSpan.FromMilliseconds(500));
+                _requestGate.Release();
+            }
+            catch (ObjectDisposedException) { }
+            try
+            {
+                await _receiveGate.WaitAsync(TimeSpan.FromMilliseconds(500));
+                _receiveGate.Release();
+            }
+            catch (ObjectDisposedException) { }
+
             _connectionCancellation.Dispose();
             _receiveGate.Dispose();
             _requestGate.Dispose();
@@ -147,31 +165,24 @@ public sealed class ConnectionLink : ICommandRequester, IAsyncDisposable
 
     private async void OnDataReceived(object? sender, ReadOnlyMemory<byte> bytes)
     {
-        // 任何字节到达都视为链路活性证据（早于解析：即使解析失败也说明设备在回话）。
-        MarkReceive();
-        // 先透传原始字节，供品牌层抓非二进制帧（AT 文本等）。
-        RawDataReceived?.Invoke(this, bytes);
         try
         {
-            await _receiveGate.WaitAsync();
+            // 任何字节到达都视为链路活性证据（早于解析：即使解析失败也说明设备在回话）。
+            MarkReceive();
+            // 先透传原始字节，供品牌层抓非二进制帧（AT 文本等）。
+            RawDataReceived?.Invoke(this, bytes);
+            await _receiveGate.WaitAsync(_connectionCancellation.Token);
             try
             {
                 foreach (var frame in _codec.Decode(bytes.Span))
-                {
-                    // 没有在途请求等待该命令字 ⇒ 这一帧是设备自发的。单独记一行，便于验证
-                    // “注册通知握手后耳机是否真的开始主动上报”，响应帧不重复记录（已有“收到响应”）。
-                    if (!_pendingResponses.TryGetValue(frame.Command, out var waiting) || waiting <= 0)
-                    {
-                    }
-
                     _router.Route(frame);
-                }
             }
             finally
             {
-                _receiveGate.Release();
+                TryReleaseGate(_receiveGate);
             }
         }
+        catch (OperationCanceledException) { }
         catch (ObjectDisposedException) { }
         catch
         {
@@ -179,19 +190,15 @@ public sealed class ConnectionLink : ICommandRequester, IAsyncDisposable
         }
     }
 
-    private void MarkPending(ushort responseCommand, int delta)
-        => _pendingResponses.AddOrUpdate(responseCommand, Math.Max(delta, 0), (_, count) => Math.Max(count + delta, 0));
-
-    private static string FormatPayload(ReadOnlySpan<byte> payload)
+    private static void TryReleaseGate(SemaphoreSlim gate)
     {
-        if (payload.Length == 0)
-            return "(空)";
-
-        // 主动推送帧多为短状态包，超长时截断，避免固件/日志类大包刷屏。
-        const int limit = 32;
-        var shown = payload.Length <= limit ? payload : payload[..limit];
-        var text = Convert.ToHexString(shown);
-        return payload.Length <= limit ? text : $"{text}…(共{payload.Length}字节)";
+        try
+        {
+            gate.Release();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
     }
 
     private void OnConnectionDisconnected(object? sender, EventArgs args)

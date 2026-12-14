@@ -3,7 +3,7 @@
 [中文](https://github.com/ZhangYikiier/OppoPodsManager/blob/main/README.md) | [English](https://github.com/ZhangYikiier/OppoPodsManager/blob/main/README_EN.md)
 
 > **📦 Upstream archived**: the original repository ([Zhaoyi-ya/OppoPodsManager](https://github.com/Zhaoyi-ya/OppoPodsManager)) is no longer developed or maintained as of 2026-09-30.
-> This repository is a community fork, currently at **v2.0.8**. See [Changes in this fork](#changes-in-this-fork) below.
+> This repository is a community fork, currently at **v2.0.9**. See [Changes in this fork](#changes-in-this-fork) below.
 
 ---
 
@@ -67,7 +67,7 @@ only shows what your earbuds actually support.
 - **Independent toggles**: low-battery alerts and connection pop-ups can be turned off separately; pop-up duration is adjustable (3–8 s)
 
 ### Desktop Experience
-- **System tray**: left-click toggles the window, right-click opens a menu, hover shows live battery
+- **System tray**: left-click toggles the mini status window, double-click opens the main window, right-click opens the menu, hover shows live battery
 - **Minimize to tray**: closing the window minimizes to tray instead of quitting (optional)
 - **Auto-start**: launch with the system (optional)
 - **Auto-reconnect**: reconnects automatically after a disconnection
@@ -89,8 +89,7 @@ only shows what your earbuds actually support.
 | **Apple AirPods** | — | Preliminary: basic info read-out (control channel not implemented on desktop) |
 
 Features vary by model (ANC sub-levels, spatial audio, dual-device, Master EQ, etc.). The app
-**shows only what your model supports** — unsupported features never appear. If auto-detection is wrong,
-search and pick your model under **Settings → Device Model**.
+**shows only what your model supports** — unsupported features never appear.
 
 > This is a community reverse-engineering project; perfect adaptation or full functionality for every device is not guaranteed.
 > Model tables are synced from the official apps and updated with each release.
@@ -100,7 +99,7 @@ search and pick your model under **Settings → Device Model**.
 ## Requirements
 
 - **Windows**: Windows 10 version 2004 (build 19041) or later, 64-bit (x64 / arm64)
-- **Linux**: x64, BlueZ via D-Bus (X11 / XWayland), plus `bluetoothctl` and `libbluetooth`
+- **Linux**: x64, BlueZ via D-Bus (`ObjectManager`, with `bluetoothctl` fallback) and `libbluetooth`
 - **Hardware**: Bluetooth adapter + paired earbuds
 - **Dependencies**: Self-contained (NativeAOT) builds are ready to use with no .NET install. Framework-dependent builds require the .NET Runtime 10.0.
 
@@ -131,7 +130,7 @@ Main window, top to bottom:
 | **Features** | Spatial sound, game mode, game sound, dual-device toggles + Master EQ dropdown (all shown per model, state read back live) |
 
 **Settings page**: local device info (name / firmware / codec), connection strategy (auto-select, priority device),
-minimize-to-tray, auto-start, get update, view logs, feedback, about.
+minimize-to-tray, auto-start, get update, restore hidden devices, about.
 
 ---
 
@@ -168,10 +167,10 @@ The app runs fully offline — every local feature keeps working.
 First make sure they're paired and connected in your system's Bluetooth settings. The app only connects to already-paired devices; it doesn't handle pairing.
 
 **Q: Connected, but some features are missing?**
-The UI adapts to your model — features your earbuds don't support (no spatial audio, no ANC sub-levels, etc.) won't appear. If the model is misidentified, pick the right one in Settings.
+The UI adapts to your model — features your earbuds don't support (no spatial audio, no ANC sub-levels, etc.) won't appear.
 
-**Q: Wrong model / incomplete features?**
-Use the search box under **Settings → Device Model** to find and set your exact model.
+**Q: How do I rename my earbuds in the UI?**
+Set a custom name under **Personalization → Device → Custom Device Name**.
 
 **Q: My brand only shows battery, with no ANC or sound controls?**
 That brand's protocol support is still in progress (see [Supported Brands & Devices](#supported-brands--devices)).
@@ -233,6 +232,7 @@ Based on upstream `v2.0` (2026-09-29).
 | v2.0.6 | Toast-duration dropdown drops the "(Default)" suffix and simply reads `5s` |
 | v2.0.7 | Noise-mode order normalized so "Adaptive" sits between "Noise Cancelling" and "Transparency" |
 | v2.0.8 | About page drops the "community fix · silent startup repaired" line |
+| v2.0.9 | Stability & engineering overhaul: fixed Windows/Linux RFCOMM & socket leaks, `SukiTheme` window memory leak, BLE cache growth, single-instance mutex, lazy silent-startup window, resource/l10n cleanup, unit tests & GitHub Actions CI/CD |
 
 ### 1. Silent startup fix (v2.0.1 / v2.0.2)
 
@@ -350,6 +350,12 @@ Only the display order changes; `protocolIndex` and the commands sent to the ear
 - "Get Update" now points at the repository home (see section 7)
 
 The About page now reads: title → version → GitHub link → acknowledgements.
+
+### 11. Connectivity, memory lifecycle & engineering improvements (v2.0.9)
+
+- **Bluetooth transport**: fixed cross-thread `WSAGetLastError()` and Unicode P/Invoke mismatch in Windows RFCOMM; fixed Linux RFCOMM socket FD leak and added D-Bus `ObjectManager` discovery; filtered and bounded Windows Apple BLE advertisement cache
+- **Lifecycle & concurrency**: added single-instance `Mutex` with main-window wake signal; made silent-startup `MainWindow` creation lazy; fixed `SukiTheme.OnBaseThemeChanged` subscription leak; hardened `ControlManager`, `ConnectionLink`, and `SettingsManager` concurrency and case-insensitive normalization
+- **Packaging & CI/CD**: excluded `.cs` files from Avalonia resources, removed unused font package and duplicate assets, cleaned dead localization keys and unreachable `DeviceInfoView`, added unit tests and GitHub Actions CI/CD workflows
 
 ---
 

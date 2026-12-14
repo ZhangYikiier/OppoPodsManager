@@ -20,7 +20,6 @@ using SukiUI;namespace OppoPodsManager.UI.MainWindow;public partial class MainWi
         // 语言列表里的"自动"项在初始化时按启动语言本地化，切换语言后需重新取当前语言的显示文本。
         // 必须延迟到本次 SelectionChanged 的选择更新结束后再改源集合，否则 Avalonia 抛
         // "Source collection was modified during selection update"。
-        var autoOption = LanguageManager.GetAvailableLanguages()[0];
         Dispatcher.UIThread.Post(() =>
         {
             // 先记录当前选中索引。替换首项（自动）后，若该对象正是当前选中项且其
@@ -39,9 +38,6 @@ using SukiUI;namespace OppoPodsManager.UI.MainWindow;public partial class MainWi
         // 否则会停留在旧语言直到下次状态变化。
         if (_frontendState is not null)
             ApplyNextSnapshot(_frontendState.Snapshot);
-        // 音效页系统预设名按当前语言本地化（DisplayName），切语言后需重建列表以刷新显示。
-        if (_frontendState is not null)
-            EqView?.ApplySnapshot(_frontendState.Snapshot);
         // 优先设备下拉的中文选项在策略同步时重建；重置签名确保语言切换后使用本地化文本。
         SettingsView?.ResetPrioritySignature();
         // Force rebuild multi-device list with new language strings
@@ -167,14 +163,6 @@ using SukiUI;namespace OppoPodsManager.UI.MainWindow;public partial class MainWi
     private void RefreshCardOpacity()
     {
         RefreshThemeColors(refreshState: false); // 只更新复用画刷颜色，不触发完整状态刷新链路
-    }
-
-    private static void UpdateGlassCards(ScrollViewer sv, IBrush bg)
-    {
-        if (sv.Content is StackPanel sp)
-            foreach (var child in sp.Children)
-                if (child is Border b && b.Classes.Contains("glassCard"))
-                    b.Background = bg;
     }
 
     private int NextThemeIndex()

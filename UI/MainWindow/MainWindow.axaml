@@ -183,11 +183,6 @@
     <views:PersonalView x:Name="PersonalView"/>
    </ScrollViewer>
 
-   <ScrollViewer x:Name="DeviceInfoPanel" Padding="16,12,16,16"
-       VerticalScrollBarVisibility="Hidden" IsVisible="False">
-    <views:DeviceInfoView x:Name="DeviceInfoView"/>
-   </ScrollViewer>
-
 
   </Grid>
 

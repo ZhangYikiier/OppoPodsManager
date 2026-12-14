@@ -1,7 +1,5 @@
-﻿using System.Collections.Generic;
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using Microsoft.Win32;
 using OppoPodsManager.Communication.Abstractions;
 
 namespace OppoPodsManager.Communication.Windows;
@@ -10,8 +8,6 @@ namespace OppoPodsManager.Communication.Windows;
 [SupportedOSPlatform("windows")]
 public sealed class WindowsRfcommConnection : IRawConnection
 {
-    // 部分固件只以标准 SPP UUID 暴露 RFCOMM，需要按它去查真实通道。
-    private static readonly Guid GenericSppServiceId = new("00001101-0000-1000-8000-00805F9B34FB");
     // SDP 公共浏览组根：serviceId 为 null（全盘枚举）时用它做 service search。
     // NULL service class 的查询在 Windows 上会退化（Begin 成功但枚举不出任何服务）；
     // 所有服务默认都注册在公共浏览组下，按 browse root 搜索等价于遍历该设备的全部 SDP 服务。
@@ -28,7 +24,6 @@ public sealed class WindowsRfcommConnection : IRawConnection
     private const int NsBth = 16;                  // NS_BTH：蓝牙命名空间
     private const uint LupFlushCache = 0x1000;     // 强制重新向远端设备查询 SDP
     private const uint LupReturnAll = 0x0FF0;      // 返回名称/类型/地址/BLOB 等全部字段（含 CSADDR_INFO）
-    private const int ScanTimeoutMicros = 150_000; // 通道扫描时单次连接预算（150ms）
     private static readonly IntPtr InvalidSocket = new(-1);
     private static readonly object WsaGate = new();
     private static int _wsaStarted;
@@ -77,7 +72,12 @@ public sealed class WindowsRfcommConnection : IRawConnection
             _socket = socket;
             Volatile.Write(ref _connected, 1);
             _readCancellation = new CancellationTokenSource();
-            _readTask = Task.Run(() => ReadLoopAsync(_readCancellation.Token));
+            var readToken = _readCancellation.Token;
+            _readTask = Task.Factory.StartNew(
+                () => ReadLoop(readToken),
+                CancellationToken.None,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default);
         }
     }
 
@@ -94,6 +94,8 @@ public sealed class WindowsRfcommConnection : IRawConnection
             {
                 IntPtr socket;
                 lock (_socketGate) socket = _socket;
+                if (socket == IntPtr.Zero)
+                    throw new InvalidOperationException("RFCOMM is not connected.");
                 var remaining = offset == 0 ? bytes : bytes[offset..];
                 var sent = send(socket, remaining, remaining.Length, 0);
                 if (sent <= 0)
@@ -132,7 +134,7 @@ public sealed class WindowsRfcommConnection : IRawConnection
         _writeGate.Dispose();
     }
 
-    private async Task ReadLoopAsync(CancellationToken cancellationToken)
+    private void ReadLoop(CancellationToken cancellationToken)
     {
         var buffer = new byte[1024];
         try
@@ -141,18 +143,23 @@ public sealed class WindowsRfcommConnection : IRawConnection
             {
                 IntPtr socket;
                 lock (_socketGate) socket = _socket;
-                var received = await Task.Run(() => recv(socket, buffer, buffer.Length, 0), cancellationToken);
+                if (socket == IntPtr.Zero)
+                    break;
+                var received = recv(socket, buffer, buffer.Length, 0);
                 if (received > 0)
                 {
                     DataReceived?.Invoke(this, buffer.AsMemory(0, received).ToArray());
                     continue;
                 }
-                if (received < 0 && (WSAGetLastError() == WsaTimedOut || WSAGetLastError() == WsaWouldBlock))
-                    continue;
+                if (received < 0)
+                {
+                    var err = Marshal.GetLastPInvokeError();
+                    if (err == WsaTimedOut || err == WsaWouldBlock)
+                        continue;
+                }
                 break;
             }
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         finally
         {
             if (Interlocked.Exchange(ref _connected, 0) != 0 && !cancellationToken.IsCancellationRequested)
@@ -160,14 +167,11 @@ public sealed class WindowsRfcommConnection : IRawConnection
         }
     }
 
-    // 连接策略严格限定为：SDP 解析的真实通道、品牌服务 UUID 自动解析通道(端口0)、裸通道 1、裸通道 15。
+    // 连接策略严格限定为：首选通道、SDP 解析的真实通道、品牌服务 UUID 自动解析通道(端口0)、裸通道 1、裸通道 15。
     // 品牌服务 UUID 的尝试顺序由 ControlManager 按蓝牙名称及验证结果决定。
     private IntPtr ConnectCore(ulong address, CancellationToken cancellationToken)
     {
         EnsureWsaStarted();
-
-        // 诊断：把 Windows 为该地址缓存的经典 SDP 服务列出来，确认设备到底有没有暴露 RFCOMM/SPP。
-        DumpCachedBluetoothServices(address);
 
         // 先用 SDP 查询品牌 GAIA 服务在远端设备上的真实 RFCOMM 通道。Windows 蓝牙缓存缺失
         // （设备未配对 / SDP 未缓存）时，端口0(按服务UUID解析)会失败，仅猜测裸通道 1/15 极易落到
@@ -216,7 +220,6 @@ public sealed class WindowsRfcommConnection : IRawConnection
             var socket = TryConnect(address, serviceId, port, timeout, out var wsaError);
             if (socket != IntPtr.Zero)
             {
-                var uuidText = serviceId == Guid.Empty ? "空(裸通道)" : serviceId.ToString();
                 return socket;
             }
             lastWsa = wsaError;
@@ -227,39 +230,6 @@ public sealed class WindowsRfcommConnection : IRawConnection
             $"RFCOMM 服务不可用（地址 {address:X12}，目标服务 {_serviceId}）。已尝试服务 UUID 的端口 0{bareSuffix}，" +
             $"最后一次失败 WSA 错误={lastWsa}（{BluetoothConnectException.DescribeWsa(lastWsa)}）。请确认耳机已与 Windows 配对并处于连接状态，且蓝牙串口未被其它程序占用。",
             wsaError: lastWsa);
-    }
-
-    // 诊断辅助：读取 Windows 为该蓝牙地址缓存的经典 SDP 服务（配对设备会被写入
-    // HKLM\SYSTEM\CurrentControlSet\Services\BTHPORT\Parameters\Services\{地址}）。
-    // 若此处能看到 00001101（串口 SPP）或 edf00000 等子键，说明设备确实暴露了经典 RFCOMM；
-    // 若整条记录不存在或为空，则说明该设备没有经典 SPP 端点，RFCOMM 连接注定失败。
-    private static void DumpCachedBluetoothServices(ulong address)
-    {
-        try
-        {
-            using var key = Registry.LocalMachine.OpenSubKey(
-                $@"SYSTEM\CurrentControlSet\Services\BTHPORT\Parameters\Services\{address:X12}");
-            if (key is null)
-            {
-                return;
-            }
-            var names = key.GetSubKeyNames();
-            var friendly = names.Select(static n =>
-            {
-                var ok = Guid.TryParse(n, out var g);
-                var shortName = ok ? g.ToString("D").Substring(0, 8) : n;
-                var known = shortName.ToUpperInvariant() switch
-                {
-                    "00001101" => "串口SPP",
-                    "0000079A" => "Melody(OPPO)",
-                    "EDF00000" => "Edifier自定义",
-                    _ => string.Empty
-                };
-                return ok ? $"{shortName}{(known.Length > 0 ? $"({known})" : "")}" : n;
-            });
-        }
-        catch (Exception) {
-        }
     }
 
     // 用原生 Winsock WSALookupService（NS_BTH 命名空间）查询远端设备 SDP 记录，
@@ -315,7 +285,6 @@ public sealed class WindowsRfcommConnection : IRawConnection
             const uint lookupFlags = LupFlushCache | LupReturnAll;
             if (WSALookupServiceBegin(qsPtr, lookupFlags, out hLookup) != 0)
             {
-                var beginError = WSAGetLastError();
                 return channels; // SDP 查询失败时返回空列表，由上层通道扫描兜底（不能返回 null，Cast 会抛 ArgumentNullException）
             }
 
@@ -387,10 +356,14 @@ public sealed class WindowsRfcommConnection : IRawConnection
             Marshal.StructureToPtr(endpoint, endpointPointer, false);
             uint nonBlocking = 1;
             ioctlsocket(nativeSocket, FionBio, ref nonBlocking);
-            if (connect(nativeSocket, endpointPointer, endpointSize) != 0 && WSAGetLastError() != WsaWouldBlock)
+            if (connect(nativeSocket, endpointPointer, endpointSize) != 0)
             {
-                wsaError = WSAGetLastError();
-                return CloseFailedSocket(nativeSocket);
+                var connectErr = WSAGetLastError();
+                if (connectErr != WsaWouldBlock)
+                {
+                    wsaError = connectErr;
+                    return CloseFailedSocket(nativeSocket);
+                }
             }
             var write = new FdSet { Count = 1, Array = new IntPtr[64] };
             write.Array[0] = nativeSocket;
@@ -462,7 +435,7 @@ public sealed class WindowsRfcommConnection : IRawConnection
         }
     }
 
-    // 原生 SOCKADDR_BTH（x64 自然对齐，40 字节；port 偏移 32）。
+    // 原生 SOCKADDR_BTH（Pack = 1，共 30 字节；port 偏移 26）。
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
     private struct SockAddrBth
     {
@@ -533,7 +506,9 @@ public sealed class WindowsRfcommConnection : IRawConnection
     [DllImport("ws2_32.dll", SetLastError = true)] private static extern int ioctlsocket(IntPtr socket, int command, ref uint argument);
     [DllImport("ws2_32.dll", SetLastError = true)] private static extern int select(int ignored, IntPtr read, ref FdSet write, ref FdSet errors, ref TimeVal timeout);
     [DllImport("ws2_32.dll")] private static extern int WSAGetLastError();
-    [DllImport("ws2_32.dll", SetLastError = true)] private static extern int WSALookupServiceBegin(IntPtr querySet, uint flags, out IntPtr handle);
-    [DllImport("ws2_32.dll", SetLastError = true)] private static extern int WSALookupServiceNext(IntPtr handle, uint flags, ref int bufferLength, IntPtr results);
+    [DllImport("ws2_32.dll", EntryPoint = "WSALookupServiceBeginW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern int WSALookupServiceBegin(IntPtr querySet, uint flags, out IntPtr handle);
+    [DllImport("ws2_32.dll", EntryPoint = "WSALookupServiceNextW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern int WSALookupServiceNext(IntPtr handle, uint flags, ref int bufferLength, IntPtr results);
     [DllImport("ws2_32.dll", SetLastError = true)] private static extern int WSALookupServiceEnd(IntPtr handle);
 }

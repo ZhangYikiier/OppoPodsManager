@@ -36,18 +36,25 @@ public sealed class SettingsManager
             if (changed == _settings)
                 return;
 
-            _settings = changed;
             Save(_path, changed);
+            _settings = changed;
         }
 
         Changed?.Invoke(this, changed);
     }
 
-    // 保存开机启动设置并同步 Windows 登录启动项。
-    public void SetAutoStart(bool enabled)
+    // 保存开机启动设置并同步 Windows 登录启动项；系统写入失败时返回 false 且不误更新状态。
+    public bool SetAutoStart(bool enabled)
     {
+#if WINDOWS
+        if (!WindowsStartup.TrySetEnabled(enabled))
+            return false;
+#else
+        if (enabled && !WindowsStartup.TrySetEnabled(enabled))
+            return false;
+#endif
         Update(settings => settings with { StartWithWindows = enabled });
-        WindowsStartup.TrySetEnabled(enabled);
+        return true;
     }
 
     private static AppSettings Load(string path)
@@ -71,19 +78,18 @@ public sealed class SettingsManager
         }
     }
 
-    // 旧版设置文件可能缺少新增字段（如 BrandByMac），反序列化后为 null。
-    // 这里用默认值补齐所有可空集合，避免后续读取（如 GetBrandForMac）触发 NRE。
+    // 旧版设置文件可能缺少新增字段（如 BrandByMac），反序列化后为 null；
+    // 且 System.Text.Json 反序列化出的字典/集合使用默认大小写敏感比较器，需统一恢复为 OrdinalIgnoreCase。
     private static AppSettings Normalize(AppSettings s)
     {
-        var modelOverrides = s.ModelOverrides ?? new Dictionary<string, string>();
-        var deviceNames = s.DeviceNames ?? new Dictionary<string, string>();
-        var hidden = s.HiddenMultiDeviceAddresses ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var brandByMac = s.BrandByMac ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var modelOverrides = EnsureIgnoreCaseDictionary(s.ModelOverrides, out var modelChanged);
+        var deviceNames = EnsureIgnoreCaseDictionary(s.DeviceNames, out var nameChanged);
+        var hidden = EnsureIgnoreCaseSet(s.HiddenMultiDeviceAddresses, out var hiddenChanged);
+        var brandByMac = EnsureIgnoreCaseDictionary(s.BrandByMac, out var brandChanged);
+        var history = s.BackgroundHistory ?? [];
+        var historyChanged = s.BackgroundHistory is null;
 
-        if (modelOverrides == s.ModelOverrides
-            && deviceNames == s.DeviceNames
-            && hidden == s.HiddenMultiDeviceAddresses
-            && brandByMac == s.BrandByMac)
+        if (!modelChanged && !nameChanged && !hiddenChanged && !brandChanged && !historyChanged)
             return s;
 
         return s with
@@ -91,8 +97,45 @@ public sealed class SettingsManager
             ModelOverrides = modelOverrides,
             DeviceNames = deviceNames,
             HiddenMultiDeviceAddresses = hidden,
-            BrandByMac = brandByMac
+            BrandByMac = brandByMac,
+            BackgroundHistory = history
         };
+    }
+
+    private static Dictionary<string, string> EnsureIgnoreCaseDictionary(
+        Dictionary<string, string>? source,
+        out bool changed)
+    {
+        if (source is null)
+        {
+            changed = true;
+            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        }
+        if (ReferenceEquals(source.Comparer, StringComparer.OrdinalIgnoreCase))
+        {
+            changed = false;
+            return source;
+        }
+        changed = true;
+        return new Dictionary<string, string>(source, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static HashSet<string> EnsureIgnoreCaseSet(
+        HashSet<string>? source,
+        out bool changed)
+    {
+        if (source is null)
+        {
+            changed = true;
+            return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        }
+        if (ReferenceEquals(source.Comparer, StringComparer.OrdinalIgnoreCase))
+        {
+            changed = false;
+            return source;
+        }
+        changed = true;
+        return new HashSet<string>(source, StringComparer.OrdinalIgnoreCase);
     }
 
     private static void Save(string path, AppSettings settings)
@@ -136,7 +179,9 @@ public sealed record AppSettings(
     public bool ConnectionToastEnabled { get; init; } = true;
     public List<string> BackgroundHistory { get; init; } = [];
 
-    public static AppSettings Default { get; } = new(
+    public static AppSettings Default => CreateDefault();
+
+    private static AppSettings CreateDefault() => new(
         "System",
         // 语言默认「自动」（空串 = 跟随系统语言，见 LanguageManager.AutomaticCultureCode）。
         // 之前误写成 "en"，导致首次启动强制英文、且「自动」选项形同虚设。
@@ -145,8 +190,8 @@ public sealed record AppSettings(
         false,
         50,
         5,
-        new Dictionary<string, string>(),
-        new Dictionary<string, string>(),
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
         new HashSet<string>(StringComparer.OrdinalIgnoreCase),
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
 }

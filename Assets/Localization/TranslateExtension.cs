@@ -38,6 +38,7 @@ internal static class TranslationCatalog
 {
     private static readonly object RegistrationGate = new();
     private static readonly List<TranslationTarget> Targets = new();
+    private static int _pruneThreshold = 64;
 
     // 缓存默认语言的文案，供 AXAML 在加载时同步查询。
     private static IReadOnlyDictionary<string, string> _values = LoadValues("zh");
@@ -53,7 +54,11 @@ internal static class TranslationCatalog
     {
         lock (RegistrationGate)
         {
-            Targets.RemoveAll(target => !target.Object.TryGetTarget(out _));
+            if (Targets.Count >= _pruneThreshold)
+            {
+                Targets.RemoveAll(target => !target.Object.TryGetTarget(out _));
+                _pruneThreshold = Math.Max(64, Targets.Count * 2);
+            }
             Targets.Add(new TranslationTarget(targetObject, targetProperty, key));
         }
     }
