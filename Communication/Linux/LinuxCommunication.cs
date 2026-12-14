@@ -249,7 +249,7 @@ public sealed class LinuxConnectionFactory : IConnectionFactory
 
     public async Task<IRawConnection> OpenAsync(
         DeviceCandidate candidate,
-        ConnectionOptions options,
+        OppoPodsManager.Communication.Abstractions.ConnectionOptions options,
         CancellationToken cancellationToken)
     {
         var connection = new LinuxRfcommConnection(candidate, options.Channel);

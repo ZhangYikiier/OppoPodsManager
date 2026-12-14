@@ -2,6 +2,8 @@
 
 [中文](https://github.com/ZhangYikiier/OppoPodsManager/blob/main/README.md) | [English](https://github.com/ZhangYikiier/OppoPodsManager/blob/main/README_EN.md)
 
+[![CI](https://github.com/ZhangYikiier/OppoPodsManager/actions/workflows/ci.yml/badge.svg)](https://github.com/ZhangYikiier/OppoPodsManager/actions/workflows/ci.yml)
+
 > **📦 Upstream archived**: the original repository ([Zhaoyi-ya/OppoPodsManager](https://github.com/Zhaoyi-ya/OppoPodsManager)) is no longer developed or maintained as of 2026-09-30.
 > This repository is a community fork, currently at **v2.0.9**. See [Changes in this fork](#changes-in-this-fork) below.
 
@@ -69,7 +71,8 @@ only shows what your earbuds actually support.
 ### Desktop Experience
 - **System tray**: left-click toggles the mini status window, double-click opens the main window, right-click opens the menu, hover shows live battery
 - **Minimize to tray**: closing the window minimizes to tray instead of quitting (optional)
-- **Auto-start**: launch with the system (optional)
+- **Auto-start**: launch silently into the tray with the system (optional; main window creation is deferred on silent startup to save memory)
+- **Single-instance protection**: launching again won't spawn a second tray icon or contend for the Bluetooth link; on Windows, re-launching wakes the running main window
 - **Auto-reconnect**: reconnects automatically after a disconnection
 - **Theme**: follows system light/dark, or set it manually
 - **Interface customization**: custom background image (with blur strength), card opacity, language (Simplified Chinese / English / Deutsch / Русский, or follow system)
@@ -113,7 +116,7 @@ Features vary by model (ANC sub-levels, spatial audio, dual-device, Master EQ, e
 4. Run it — the app discovers and connects to paired earbuds automatically
 
 Once connected, the main window shows battery and all controls. Your settings (theme, language, pop-up
-preferences, model override, tray/auto-start preferences) are remembered.
+preferences, tray/auto-start preferences) are remembered.
 
 ---
 
@@ -143,7 +146,7 @@ minimize-to-tray, auto-start, get update, restore hidden devices, about.
 | Appearance | Language (Auto / 中文 / English / Deutsch / Русский), theme (follow system / dark / light), card opacity |
 | Notifications | Low-battery alert toggle, connection pop-up toggle, pop-up duration (3–8 s) |
 | Background | Custom background image (thumbnail picker, add new), background blur strength |
-| Custom earbud artwork | Assign images for the main view / quick card / left / right / case, reset to default |
+| Custom earbud artwork | Assign images for case / left / right / full headphone (over-ear/neckband), reset to default |
 | Device | Custom device name |
 | Advanced (Beta) | Advanced rendering, window acrylic blur (Windows only; the window reloads to apply) |
 
@@ -206,16 +209,20 @@ git clone https://github.com/ZhangYikiier/OppoPodsManager.git
 cd OppoPodsManager
 
 # Debug build (the Windows backend is selected by RID or build property)
-dotnet build -c Debug
+dotnet build OppoPodsManager.csproj -c Debug
+
+# Run unit tests
+dotnet test OppoPodsManager.Tests/OppoPodsManager.Tests.csproj -c Debug
 
 # Publish (NativeAOT self-contained single file; no .NET needed on the target machine)
-dotnet publish -c Release -r win-x64      # Windows x64
-dotnet publish -c Release -r linux-x64    # Linux x64
+dotnet publish OppoPodsManager.csproj -c Release -r win-x64      # Windows x64
+dotnet publish OppoPodsManager.csproj -c Release -r linux-x64    # Linux x64
 ```
 
 The backend switches by platform automatically: Windows uses the WinRT Bluetooth APIs
 (`net10.0-windows10.0.19041.0`), Linux uses BlueZ over D-Bus (`net10.0` + `Tmds.DBus`).
 The same codebase serves both via MSBuild conditionals — no manual code changes needed.
+GitHub Actions CI/CD is configured: every push builds and runs unit tests on both Windows and Linux, and `v*` tags build and attach NativeAOT release archives.
 
 ---
 
@@ -245,9 +252,9 @@ popped up on every login instead of quietly staying in the tray. Three regressio
 | `WindowsStartup.SetEnabled()` | Wrote the Run value as `"exe" --minimized` | Wrote just `"exe"`, so no arg at startup |
 | `App.OnFrameworkInitializationCompleted()` | Left `desktop.MainWindow` unset on silent startup | Always set it; Avalonia calls `Show()` on it once startup completes, so the window always appeared |
 
-Behaviour after the fix matches v1.1.x:
+Behaviour after the fix matches v1.1.x (and in **v2.0.9** was further improved to create the main window lazily):
 
-- On auto-start the main window is **created but not shown**; the tray can reveal it on demand and no taskbar ghost is left behind
+- On auto-start the main window is **not instantiated until needed** (from v2.0.9 onward, created lazily when opened from the tray or re-launched), reducing idle memory with no taskbar ghost
 - **Auto-connect still runs** on silent startup (the initial connect is now issued explicitly, since an unshown window never fires `Opened`)
 - Revealing the window from the tray **restores the taskbar entry** (hidden at construction time for silent startup; covers the window-reload path too)
 

@@ -2,6 +2,8 @@
 
 [中文](https://github.com/ZhangYikiier/OppoPodsManager/blob/main/README.md) | [English](https://github.com/ZhangYikiier/OppoPodsManager/blob/main/README_EN.md)
 
+[![CI](https://github.com/ZhangYikiier/OppoPodsManager/actions/workflows/ci.yml/badge.svg)](https://github.com/ZhangYikiier/OppoPodsManager/actions/workflows/ci.yml)
+
 > **📦 上游项目已归档**：原仓库（[Zhaoyi-ya/OppoPodsManager](https://github.com/Zhaoyi-ya/OppoPodsManager)）自 2026-09-30 起停止开发与维护。
 > 本仓库是社区 fork，当前版本 **v2.0.9**。详见下方[本 fork 的改动](#本-fork-的改动)。
 
@@ -67,7 +69,8 @@
 ### 桌面体验
 - **系统托盘常驻**：左键单击切换状态小窗、双击打开主窗口，右键弹出功能菜单，鼠标悬浮显示实时电量
 - **关闭到托盘**：关闭窗口时最小化到托盘而非退出（可在设置开启）
-- **开机自启**：随系统启动自动运行（可在设置开启）
+- **开机自启**：随系统启动自动运行并静默驻留托盘（可在设置开启；静默启动时延迟创建主窗口以降低常驻内存）
+- **单实例保护**：重复启动程序不会出现多个托盘图标或争抢蓝牙通道，Windows 下再次双击启动会自动唤醒已运行的主窗口
 - **断连自动重连**：耳机断开后自动尝试重新连接
 - **主题**：跟随系统深浅色，也可手动切换深色 / 浅色
 - **界面自定义**：自定义背景图（含模糊强度）、卡片透明度、语言（简体中文 / English / Deutsch / Русский，或跟随系统）
@@ -109,7 +112,7 @@
 3. **先在系统蓝牙设置里完成耳机配对**（这一步很重要，程序不负责配对）
 4. 双击运行，程序会自动发现并连接已配对的耳机
 
-连接成功后，主界面即显示电量与各项控制。程序会记住你的设置（主题、语言、弹窗偏好、型号覆盖、托盘/自启等）。
+连接成功后，主界面即显示电量与各项控制。程序会记住你的设置（主题、语言、弹窗偏好、托盘/自启等）。
 
 ---
 
@@ -139,7 +142,7 @@
 | 外观 | 语言（自动 / 中文 / English / Deutsch / Русский）、主题（跟随系统 / 深色 / 浅色）、卡片透明度 |
 | 弹窗设置 | 低电量提醒开关、连接弹窗开关、弹窗时长（3–8 秒） |
 | 背景 | 自定义背景图（缩略图切换、添加新背景）、背景模糊强度 |
-| 自定义耳机图案 | 为主界面 / 小卡片 / 左耳 / 右耳 / 充电盒分别指定图片，可恢复默认 |
+| 自定义耳机图案 | 为充电盒 / 左耳 / 右耳 / 整机（头戴/颈挂）分别指定图片，可恢复默认 |
 | 设备 | 自定义设备名称 |
 | 高级设置（Beta） | 高级渲染、窗口毛玻璃（仅 Windows，切换后自动重载窗口生效） |
 
@@ -200,15 +203,19 @@ git clone https://github.com/ZhangYikiier/OppoPodsManager.git
 cd OppoPodsManager
 
 # 调试构建（Windows 侧后端由 RID 或构建参数决定）
-dotnet build -c Debug
+dotnet build OppoPodsManager.csproj -c Debug
+
+# 运行单元测试
+dotnet test OppoPodsManager.Tests/OppoPodsManager.Tests.csproj -c Debug
 
 # 发布（NativeAOT 自包含单文件，无需目标机安装 .NET）
-dotnet publish -c Release -r win-x64      # Windows x64
-dotnet publish -c Release -r linux-x64    # Linux x64
+dotnet publish OppoPodsManager.csproj -c Release -r win-x64      # Windows x64
+dotnet publish OppoPodsManager.csproj -c Release -r linux-x64    # Linux x64
 ```
 
 后端实现按平台自动切换：Windows 使用 WinRT 蓝牙 API（`net10.0-windows10.0.19041.0`），
 Linux 使用 BlueZ D-Bus（`net10.0` + `Tmds.DBus`）。同一份代码库通过 MSBuild 条件编译选择，无需手动改代码。
+仓库已配置 GitHub Actions CI/CD：每次推送会自动在 Windows 与 Linux 上构建并运行单元测试；推送 `v*` 标签会自动构建并发布双端 NativeAOT 归档包。
 
 ---
 
@@ -238,9 +245,9 @@ Linux 使用 BlueZ D-Bus（`net10.0` + `Tmds.DBus`）。同一份代码库通过
 | `WindowsStartup.SetEnabled()` | 注册表启动项写 `"exe" --minimized` | 只写 `"exe"`，启动时不带参数 |
 | `App.OnFrameworkInitializationCompleted()` | 静默启动时不给 `desktop.MainWindow` 赋值 | 无条件赋值，Avalonia 启动结束会对它调用 `Show()`，窗口必然弹出 |
 
-修复后行为与 v1.1.x 一致：
+修复后行为与 v1.1.x 一致（并在 **v2.0.9** 进一步升级为按需延迟创建主窗口）：
 
-- 开机自启时主窗口**照常创建但不显示**（托盘可随时唤起），不在任务栏留残影
+- 开机自启时**默认不创建主窗口**（自 v2.0.9 起延迟到托盘唤起或再次启动应用时才实例化，显著降低常驻内存），不在任务栏留残影
 - 静默启动下仍会**自动连接**已配对的耳机（补发了初始连接，因为窗口不显示时不会触发 `Opened`）
 - 从托盘唤起窗口时**恢复任务栏图标**（构造期为静默启动隐藏过，含窗口重载路径）
 

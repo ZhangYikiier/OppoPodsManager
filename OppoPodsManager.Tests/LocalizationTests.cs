@@ -46,7 +46,7 @@ public sealed class LocalizationTests
     public void AllEqModeNames_ShouldHaveIdenticalKeySets()
     {
         var assembly = typeof(LanguageManager).Assembly;
-        var dictionaries = EqModeResources.Select(name => LoadResourceKeys(assembly, name)).ToList();
+        var dictionaries = EqModeResources.Select(name => LoadEqMappingKeys(assembly, name)).ToList();
 
         var baseline = dictionaries[0];
         Assert.NotEmpty(baseline);
@@ -57,6 +57,7 @@ public sealed class LocalizationTests
             Assert.Equal(
                 baseline.Keys.OrderBy(k => k, StringComparer.Ordinal),
                 current.Keys.OrderBy(k => k, StringComparer.Ordinal));
+            Assert.All(current.Values, v => Assert.False(string.IsNullOrWhiteSpace(v)));
         }
     }
 
@@ -66,6 +67,15 @@ public sealed class LocalizationTests
         Assert.NotNull(stream);
         using var doc = JsonDocument.Parse(stream);
         return doc.RootElement.EnumerateObject()
+            .ToDictionary(p => p.Name, p => p.Value.GetString() ?? string.Empty, StringComparer.Ordinal);
+    }
+
+    private static Dictionary<string, string> LoadEqMappingKeys(System.Reflection.Assembly assembly, string resourceName)
+    {
+        using var stream = assembly.GetManifestResourceStream(resourceName);
+        Assert.NotNull(stream);
+        using var doc = JsonDocument.Parse(stream);
+        return doc.RootElement.GetProperty("mapping").EnumerateObject()
             .ToDictionary(p => p.Name, p => p.Value.GetString() ?? string.Empty, StringComparer.Ordinal);
     }
 }
